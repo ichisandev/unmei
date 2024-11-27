@@ -39,7 +39,7 @@ class LineBotRequest(BaseModel):
 @router.post("/")
 async def receive(event: dict):
     print(event)
-    display_name = info_fetcher.get_user_info(event["events"][0]["source"]["userId"])["userId"]
+    display_name = info_fetcher.get_user_info(event["events"][0]["source"]["userId"]).json()["displayName"]
     message = event["events"][0]["message"]["text"]
     if event["events"][0]["source"]["type"] == "group":
         chatroom_id = event["events"][0]["source"]["groupId"]
@@ -51,7 +51,7 @@ async def receive(event: dict):
     if engage_api:
         ai_response = openai.main(
             openai.OpenAIRequest(
-                prompt=memory.get_chat_history(chatroom_id), system_content=sys_prompt, model="gpt-3.5-turbo-0125"
+                prompt=memory.get_chat_history(chatroom_id), system_content=sys_prompt, model="gpt-4o-mini-2024-07-18"
             )
         )["response"]
         data = {
