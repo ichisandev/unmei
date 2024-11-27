@@ -49,11 +49,17 @@ async def receive(event: dict):
     print(memory.get_chat_history(chatroom_id))
     engage_api = re.search(r"\s(sar|sara)\b|\b(sar|sara)\s", event["events"][0]["message"]["text"].lower())
     if engage_api:
-        ai_response = openai.main(
-            openai.OpenAIRequest(
-                prompt=memory.get_chat_history(chatroom_id), system_content=sys_prompt, model="gpt-4o-mini-2024-07-18"
-            )
-        )["response"]
+        ai_response = (
+            openai.main(
+                openai.OpenAIRequest(
+                    prompt=memory.get_chat_history(chatroom_id),
+                    system_content=sys_prompt,
+                    model="gpt-4o-mini-2024-07-18",
+                )
+            )["response"]
+            .replace("Sara: ", "")
+            .replace("sara: ", "")
+        )
         data = {
             "replyToken": event["events"][0]["replyToken"],
             "messages": [{"type": "text", "text": ai_response}],
