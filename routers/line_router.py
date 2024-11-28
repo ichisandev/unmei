@@ -61,7 +61,8 @@ async def receive(event: dict):
         chatroom_id = event["events"][0]["source"]["userId"]
     memory.store_message(chatroom_id=chatroom_id, message=f"{display_name}: {message}")
     print(memory.get_chat_history(chatroom_id))
-    engage_api = re.search(r"\s(sar|sara)\b|\b(sar|sara)\s", event["events"][0]["message"]["text"].lower())
+    if message_type == "text":
+        engage_api = re.search(r"\s(sar|sara)\b|\b(sar|sara)\s", event["events"][0]["message"]["text"].lower())
     if engage_api:
         ai_response = (
             openai.main(openai.OpenAIRequest(prompt=memory.get_chat_history(chatroom_id), system_content=sys_prompt))[
