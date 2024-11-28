@@ -63,21 +63,21 @@ async def receive(event: dict):
     print(memory.get_chat_history(chatroom_id))
     if message_type == "text":
         engage_api = re.search(r"\s(sar|sara)\b|\b(sar|sara)\s", event["events"][0]["message"]["text"].lower())
-    if engage_api:
-        ai_response = (
-            openai.main(openai.OpenAIRequest(prompt=memory.get_chat_history(chatroom_id), system_content=sys_prompt))[
-                "response"
-            ]
-            .replace("Sara: ", "")
-            .replace("sara: ", "")
-        )
-        data = {
-            "replyToken": event["events"][0]["replyToken"],
-            "messages": [{"type": "text", "text": ai_response}],
-        }
-        response = requests.post(line_url, headers=headers, json=data)
-        memory.store_message(chatroom_id=chatroom_id, message=f"Sara: {ai_response}")
-        print(response)
+        if engage_api:
+            ai_response = (
+                openai.main(
+                    openai.OpenAIRequest(prompt=memory.get_chat_history(chatroom_id), system_content=sys_prompt)
+                )["response"]
+                .replace("Sara: ", "")
+                .replace("sara: ", "")
+            )
+            data = {
+                "replyToken": event["events"][0]["replyToken"],
+                "messages": [{"type": "text", "text": ai_response}],
+            }
+            response = requests.post(line_url, headers=headers, json=data)
+            memory.store_message(chatroom_id=chatroom_id, message=f"Sara: {ai_response}")
+            print(response)
 
 
 # @router.post("/callback")
