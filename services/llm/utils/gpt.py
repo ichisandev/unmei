@@ -45,7 +45,7 @@ class GPT:
         self.client = openai.OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
         self.system = [{"role": "system", "content": system}] if system else []
         self.messages = [] if not messages else messages
-        self.model = model if model else "gpt-4o-2024-05-13"
+        self.model = model if model else "gpt-4o-mini-2024-07-18"
         self.responses = []
         self.json_mode = json_mode
 
