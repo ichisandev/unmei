@@ -65,8 +65,7 @@ def output_guardrails(bot: gpt.GPT, response: str, system: str):
 
 
 def respond_with_guardrails(bot: gpt.GPT, args: request.ChatInput, ig_system=None, og_system=None):
-    error_msg = f"""Sorry, I am unable to respond to '{args.prompt}' as I can only respond to HR related tasks.
-    You can try a different prompt in case I misunderstood you."""
+    error_msg = f"""Maaff, aku nggak bisa jawab ini: '{args.prompt}' coba tanya hal lain yaa."""
 
     # input guardrails
     if ig_system and input_guardrails(bot, args.prompt, ig_system) == "not_allowed":
