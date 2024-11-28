@@ -4,7 +4,7 @@ from collections import deque
 chat_histories = {}
 
 # Define max messages to store per chatroom
-MAX_MESSAGES = 20
+MAX_MESSAGES = 10
 
 
 def store_message(chatroom_id, message):
