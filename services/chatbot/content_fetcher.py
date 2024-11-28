@@ -18,7 +18,9 @@ def get_image_description(image_id):
     image_url = f"data:image/jpeg;base64,{image_base64}"
     response = openai.main(
         openai.OpenAIRequest(
-            system_content="you are an image descriptor", prompt="describe this image", image_urls=[image_url]
+            system_content="kamu adalah pendeskripsi gambar",
+            prompt="deskripsikan gambar berikut",
+            image_urls=[image_url],
         )
     )["response"]
     return response

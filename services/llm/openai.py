@@ -1,4 +1,5 @@
 from .utils import genai, request
+from .routing import module_routing
 
 
 class OpenAIRequest(request.ChatInput):
@@ -8,6 +9,7 @@ class OpenAIRequest(request.ChatInput):
 
 
 def main(args: OpenAIRequest):
+    args = module_routing(args)
     bot = genai.model_routing(args)
     if args.input_guardrails or args.output_guardrails:
         response = genai.respond_with_guardrails(
