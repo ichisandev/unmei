@@ -26,6 +26,7 @@ class LineBotRequest(pydantic.BaseModel):
     display_name: str = None
     message_type: str = None
     message: str = None
+    reply_id: str = None
     chatroom_id: str = None
     ai_response: str = None
 
@@ -34,6 +35,8 @@ class LineBotRequest(pydantic.BaseModel):
         self.display_name = info_fetcher.get_display_name(self)
         self.message_type = self.events[0]["message"]["type"]
         self.chatroom_id = info_fetcher.get_chatroom_id(self)
+        if "quotedMessageId" in self.events[0]["message"].keys():
+            self.reply_id = self.events[0]["message"]["quotedMessageId"]
         return self
 
     @pydantic.model_validator(mode="after")
@@ -41,8 +44,7 @@ class LineBotRequest(pydantic.BaseModel):
         if self.message_type == "text":
             self.message = self.events[0]["message"]["text"]
         elif self.message_type == "image":
-            content = content_fetcher.get_image_description(self.events[0]["message"]["id"])
-            self.message = f"*mengirim gambar, deskripsi gambar: {content}*"
+            self.message = f"*mengirim gambar*"
         elif self.message_type == "sticker":
             self.message = "*mengirim stiker*"
         elif self.message_type == "video":
@@ -53,13 +55,14 @@ class LineBotRequest(pydantic.BaseModel):
 
 
 def get_openai_response(args: LineBotRequest):
-    response = (
-        openai.main(openai.OpenAIRequest(prompt=memory.get_chat_history(args.chatroom_id), system_content=sys_prompt))[
-            "response"
-        ]
-        .replace("Sara: ", "")
-        .replace("sara: ", "")
-    )
+    input = {"system_content": sys_prompt, "prompt": memory.get_chat_history(args.chatroom_id)}
+    if args.reply_id:
+        try:
+            input["image_urls"] = [content_fetcher.get_image_prompt(args.reply_id)]
+            input["prompt"] = args.message
+        except:
+            pass
+    response = openai.main(openai.OpenAIRequest(**input))["response"].replace("Sara: ", "").replace("sara: ", "")
     return response
 
 
