@@ -84,7 +84,7 @@ def chatbot_pocess(args: LineBotRequest):
     print(args)
     memory.store_message(chatroom_id=args.chatroom_id, message=f"{args.display_name}: {args.message}")
     if args.message_type == "text":
-        engage_api = re.search(r"\s(sar|sara)\b|\b(sar|sara)\s", args.events[0]["message"]["text"].lower())
+        engage_api = re.search(r"\s(sar|sara)\b|\b(sar|sara)\s|\A(sar|sara)", args.events[0]["message"]["text"].lower())
         if engage_api:
             args.ai_response = get_openai_response(args)
             send_response(args)
