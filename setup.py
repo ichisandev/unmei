@@ -17,6 +17,7 @@ install_requires = [
     "instructor>=1, <2",  # also output guardrails
     "nltk>=3, <4",  # nltk for text similarity
     "babel>=2, <3",
+    "httpx==0.27.2",
 ]
 
 extras_require = {
