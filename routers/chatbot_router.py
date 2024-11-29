@@ -31,7 +31,6 @@ def get_serializable_dict(json_obj):
 @router.post("/")
 async def receive(request: fastapi.Request, body: LineBotRequest):
     signature = request.headers.get("X-Line-Signature", "")
-    print(signature)
     r_body = await request.body()
     body_str = r_body.decode("utf-8")
     try:
