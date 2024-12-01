@@ -97,13 +97,10 @@ def chatbot_pocess(args: LineBotRequest):
 def auto_chat():
     old_memory = memory.last_chat_history
     new_memory = memory.chat_histories
-    print(old_memory)
-    print("\n\n")
-    print(new_memory)
     try:
         for chat in old_memory.keys():
             if (
-                len(old_memory[chat]) >= 10
+                len(old_memory[chat]) >= 9
                 and not list(set(old_memory[chat]) & set(new_memory[chat]))
                 # and random.random() <= 0.1
             ):
