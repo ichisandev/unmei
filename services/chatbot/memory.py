@@ -2,6 +2,8 @@ from collections import deque
 
 # Dictionary to store chat histories per chatroom
 chat_histories = {}
+last_chat_history = {}
+args_histories = {}
 
 # Define max messages to store per chatroom
 MAX_MESSAGES = 10
@@ -18,3 +20,11 @@ def store_message(chatroom_id, message):
 
 def get_chat_history(chatroom_id):
     return "".join(f"{chat}\n" for chat in chat_histories[chatroom_id])
+
+
+def store_args(args):
+    args_histories["chatroom_id"] = args
+
+
+def get_args(chatroom_id):
+    return args_histories[chatroom_id]

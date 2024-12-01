@@ -2,13 +2,16 @@ import os
 import fastapi
 import traceback
 from dotenv import load_dotenv
-from services.chatbot.chatbot import LineBotRequest, chatbot_pocess
+from services.chatbot.chatbot import LineBotRequest, chatbot_pocess, auto_chat
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.interval import IntervalTrigger
 
 from linebot.v3 import WebhookHandler
 from linebot.v3.exceptions import InvalidSignatureError
 from linebot.v3.messaging import Configuration
 
 router = fastapi.APIRouter(prefix="/webhook")
+scheduler = AsyncIOScheduler()
 
 load_dotenv()
 configuration = Configuration(access_token=os.environ.get("LINE_CHANNEL_ACCESS_TOKEN"))
@@ -47,3 +50,10 @@ async def receive(request: fastapi.Request, body: LineBotRequest):
         error.update(get_serializable_dict(e.__dict__))
         raise fastapi.HTTPException(status_code=error.get("status_code", 500), detail=error)
     return fastapi.responses.JSONResponse(content={"message": "OK"})
+
+
+@router.on_event("startup")
+async def start_auto_chat():
+    scheduler.add_job(auto_chat, IntervalTrigger(seconds=60), id="auto_chat", replace_existing=True)
+    if not scheduler.running:
+        scheduler.start()

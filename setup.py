@@ -4,6 +4,7 @@ from setuptools import find_packages, setup
 
 install_requires = [
     "fastapi>=0.104.1, <1",
+    "apscheduler",
     "uvicorn[standard]>=0.24.0",
     "line-bot-sdk>=3, <4",
     "pandas>=2, <3",
