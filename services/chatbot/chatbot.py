@@ -101,7 +101,7 @@ def auto_chat():
             if (
                 len(chat) > 10
                 and not list(set(memory.last_chat_history[chat]) & set(new_memory[chat]))
-                and random.random() <= 0.1
+                # and random.random() <= 0.1
             ):
                 print("\n\nauto chat triggered!!\n\n")
                 args = memory.get_args(chat)
@@ -111,3 +111,4 @@ def auto_chat():
                 print(memory.get_chat_history(args.chatroom_id))
     except:
         pass
+    memory.last_chat_history = new_memory

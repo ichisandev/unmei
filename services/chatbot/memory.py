@@ -23,7 +23,7 @@ def get_chat_history(chatroom_id):
 
 
 def store_args(args):
-    args_histories["chatroom_id"] = args
+    args_histories[args.chatroom_id] = args
 
 
 def get_args(chatroom_id):
