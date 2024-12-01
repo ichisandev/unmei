@@ -95,12 +95,16 @@ def chatbot_pocess(args: LineBotRequest):
 
 
 def auto_chat():
+    old_memory = memory.last_chat_history
     new_memory = memory.chat_histories
+    print(old_memory)
+    print("\n\n")
+    print(new_memory)
     try:
-        for chat in new_memory.keys():
+        for chat in old_memory.keys():
             if (
-                len(chat) > 10
-                and not list(set(memory.last_chat_history[chat]) & set(new_memory[chat]))
+                len(old_memory[chat]) >= 10
+                and not list(set(old_memory[chat]) & set(new_memory[chat]))
                 # and random.random() <= 0.1
             ):
                 print("\n\nauto chat triggered!!\n\n")
@@ -111,4 +115,4 @@ def auto_chat():
                 print(memory.get_chat_history(args.chatroom_id))
     except:
         pass
-    memory.last_chat_history = new_memory
+    memory.last_chat_history = memory.chat_histories
