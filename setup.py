@@ -6,11 +6,12 @@ install_requires = [
     "fastapi>=0.104.1, <1",
     "apscheduler",
     "uvicorn[standard]>=0.24.0",
-    "line-bot-sdk>=3, <4",
+    "discord",
     "pandas>=2, <3",
     # "SQLAlchemy>=2.0.23, <3",
     ## gen ai
     "openai>=1, <2",
+    "google-generativeai",
     "anthropic>=0, <1",
     "tiktoken>=0, <1",  # memory, retrieval
     ## file reader (resume parser)
@@ -34,9 +35,9 @@ extras_require = {
 
 if __name__ == "__main__":
     setup(
-        name="sara-vanasi",
+        name="unmei-chan",
         version="0.1",
-        description="webhook for line bot Sara Vanasi",
+        description="webhook for discord bot unmei-chan",
         author="Muhammad Nur Ichsan",
         packages=find_packages(),
         install_requires=install_requires,
