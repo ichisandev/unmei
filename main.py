@@ -71,4 +71,4 @@ async def on_message(message):
         #     await message.channel.send(random.choice(jokes))
 
 
-client.run("MTMxMjk2MTY1OTA2NDU1MzQ5Mw.GFKClP.-tMQRrpcZ-Q94_9IG6RuouXEqxctwXMU7wfjEg")
+client.run(os.environ.get("DISCORD_TOKEN"))
