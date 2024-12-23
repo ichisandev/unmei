@@ -3,3 +3,4 @@ build/
 .env
 __pycache__/
 sara_vanasi.egg-info/
+.vscode/
