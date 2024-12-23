@@ -10,15 +10,14 @@ install_requires = [
     "pandas>=2, <3",
     # "SQLAlchemy>=2.0.23, <3",
     ## gen ai
-    "openai>=1, <2",
+    # "openai>=1, <2", # might need later, openai client
     "google-generativeai",
-    "anthropic>=0, <1",
-    "tiktoken>=0, <1",  # memory, retrieval
-    ## file reader (resume parser)
+    "tiktoken>=0, <1",  # might need later, token counter
+    ## file reader
     "python-multipart>=0, <1",  # file upload
     "instructor>=1, <2",  # also output guardrails
-    "nltk>=3, <4",  # nltk for text similarity
-    "babel>=2, <3",
+    # "nltk>=3, <4",  # might need later, natural language processing
+    # "babel>=2, <3", # might need later, international datetime
     "httpx==0.27.2",
 ]
 
@@ -35,9 +34,9 @@ extras_require = {
 
 if __name__ == "__main__":
     setup(
-        name="unmei-chan",
+        name="projct-discord-bot",
         version="0.1",
-        description="webhook for discord bot unmei-chan",
+        description="webhook for discord bot",
         author="Muhammad Nur Ichsan",
         packages=find_packages(),
         install_requires=install_requires,

@@ -14,4 +14,4 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # Run the main.py script
 # ENTRYPOINT ["uvicorn", "main:app"]
-CMD ["python3", "main.py",]
+CMD ["python3", "main.py"]
