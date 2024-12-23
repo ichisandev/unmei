@@ -7,6 +7,8 @@ from services.chatbot import memory, chatbot, regex
 async def route(message):
     username = str(message.author).split("#")[0]
     user_message = str(message.content)
+    if message.attachments:
+        user_message += " *mengirim attachment*"
     memory.store_message(chatroom_id=str(message.channel.id), message=f"{username}: {user_message}")
     logger.message_print(message)
 
