@@ -12,6 +12,7 @@ install_requires = [
     ## gen ai
     # "openai>=1, <2", # might need later, openai client
     "google-generativeai",
+    "pydantic-ai",
     "tiktoken>=0, <1",  # might need later, token counter
     ## file reader
     "python-multipart>=0, <1",  # file upload
