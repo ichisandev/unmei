@@ -2,6 +2,7 @@ import re
 
 from utils import logger, config
 from services.chatbot import memory, chatbot, regex
+from services.embed_component import poll
 
 
 async def route(message):
@@ -18,4 +19,7 @@ async def route(message):
     engage_chatbot = re.search(regex.CHATBOT_CALLER, user_message.lower())
 
     if engage_chatbot:
-        await chatbot.main(message)
+        if "poll" in str(message.content).lower():
+            await poll.main(message)
+        else:
+            await chatbot.main(message)
