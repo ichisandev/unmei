@@ -1,26 +1,22 @@
 import pydantic
 from pydantic_ai import Agent
-import ast
 import discord
 
 from ..chatbot import memory, gemini
 from utils import config
 
-emoji_numbers = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
-
 
 class PollChoice(pydantic.BaseModel):
-    choice: str = pydantic.Field(description="buat kurang dari 10 kata")
+    choice: str
     choice_emoji: str = pydantic.Field(description="hanya satu karakter emoji")
 
 
 class PollRequest(pydantic.BaseModel):
-    poll_question: str = pydantic.Field(description="buat pertanyaan kurang dari 20 kata")
+    poll_question: str = pydantic.Field(description="buat pertanyaan kurang dari 250 karakter")
     poll_choice: list[PollChoice] = pydantic.Field(description="minimal 2 pilihan, maksimal 10 pilihan")
 
 
 agent = Agent(
-    # "openai:gpt-4o",
     model=config.GENAI_MODEL,
     result_type=PollRequest,
     system_prompt=config.SYSTEM_INSTRUCTION + "buat poll dari permintaan terakhir",
