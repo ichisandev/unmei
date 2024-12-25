@@ -1,6 +1,6 @@
 BOT_NAME = "unmei-chan"
 NICKNAME_LIST = ["unmei-chan", "mei-chan", "mei"]
-GENAI_MODEL = "gemini-1.5-flash"
+GENAI_MODEL = "gemini-2.0-flash-exp"
 MAX_MESSAGES = 10
 SYSTEM_INSTRUCTION = """
 Kamu adalah orang yang sangat bersahabat dan loyal bernama unmei-chan.
