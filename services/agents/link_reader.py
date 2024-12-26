@@ -1,9 +1,9 @@
 from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.firefox.options import Options
 import time
 import base64
 
-# Configure Chrome WebDriver options
+# Configure firefox WebDriver options
 options = Options()
 options.add_argument("--window-size=1920,1080")
 options.add_argument("--start-maximized")
@@ -12,8 +12,8 @@ options.add_argument("--disable-gpu")
 
 
 def get_link_ss(link):
-    # Initialize the Chrome WebDriver
-    driver = webdriver.Chrome(options=options)
+    # Initialize the firefox WebDriver
+    driver = webdriver.Firefox(options=options)
     driver.maximize_window()
 
     # Navigate to the URL you want to capture

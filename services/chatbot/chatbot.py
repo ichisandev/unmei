@@ -16,7 +16,7 @@ def get_image_prompt(message):
 
 def get_link_prompt(message):
     links = re.findall(r"https://[^\s\"'>]+", str(message.content))
-    images = [link_reader.get_link_ss(link[:-1]) for link in links]
+    images = [link_reader.get_link_ss(link) for link in links]
     prompt = [{"mime_type": "image/jpeg", "data": image} for image in images]
     prompt.append(message.content)
     return prompt
