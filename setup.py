@@ -20,6 +20,7 @@ install_requires = [
     # "nltk>=3, <4",  # might need later, natural language processing
     # "babel>=2, <3", # might need later, international datetime
     "httpx==0.27.2",
+    "selenium",
 ]
 
 extras_require = {
