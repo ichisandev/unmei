@@ -1,4 +1,8 @@
+import re
+import google.generativeai as genai
+
 from . import memory, gemini, content_fetcher
+from ..agents import link_reader
 
 
 def get_image_prompt(message):
@@ -10,14 +14,24 @@ def get_image_prompt(message):
     return prompt
 
 
+def get_link_prompt(message):
+    links = re.findall(r"https://[^\s\"'>]+", str(message.content))
+    images = [link_reader.get_link_ss(link[:-1]) for link in links]
+    prompt = [{"mime_type": "image/jpeg", "data": image} for image in images]
+    prompt.append(message.content)
+    return prompt
+
+
 async def main(message):
     if message.attachments:
         prompt = get_image_prompt(message)
+    elif "https" in str(message.content):
+        prompt = get_link_prompt(message)
     else:
         prompt = memory.get_chat_history(str(message.channel.id))
 
     result = gemini.model.generate_content(
-        prompt,
+        prompt, generation_config=genai.types.GenerationConfig(max_output_tokens=600)
     )
     result_filtered = result.text.replace("unmei-chan: ", "").replace("mei-chan: ", "")
     await message.channel.send(result_filtered)
