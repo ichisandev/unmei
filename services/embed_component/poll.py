@@ -1,8 +1,9 @@
 import pydantic
 from pydantic_ai import Agent
 import discord
+import traceback
 
-from ..chatbot import memory, gemini
+from ..chatbot import memory
 from utils import config
 
 
@@ -35,7 +36,26 @@ async def main(message):
     # prompt = str(message.content)
     response = await agent.run(prompt)
     embed = parse_poll(response)
-    poll_message = await message.channel.send(embed=embed)
+    try:
+        poll_message = await message.channel.send(embed=embed)
+    except Exception as e:
+        traceback.print_exc()
+        response = get_serializable_dict(e.__dict__)
+        await message.channel.send(response)
+        return
     for choice in response.data.poll_choice:
         await poll_message.add_reaction(choice.choice_emoji)
     return
+
+
+def get_serializable_dict(json_obj):
+    import json
+
+    serializable_dict = {}
+    for key, value in json_obj.items():
+        try:
+            json.dumps(value)
+            serializable_dict[key] = value
+        except Exception:
+            pass
+    return serializable_dict
