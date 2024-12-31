@@ -10,7 +10,7 @@ install_requires = [
     "pandas>=2, <3",
     # "SQLAlchemy>=2.0.23, <3",
     ## gen ai
-    # "openai>=1, <2", # might need later, openai client
+    "openai>=1, <2",  # might need later, openai client
     "google-generativeai",
     "pydantic-ai",
     "tiktoken>=0, <1",  # might need later, token counter
