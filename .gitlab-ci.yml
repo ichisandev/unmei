@@ -1,0 +1,23 @@
+stages:
+  - deploy
+
+deploy:
+  stage: deploy
+  script:
+    - echo "Pulling the latest code from development branch"
+    - git pull origin development
+
+    - echo "Building a new Docker image unmei-chan"
+    - docker build -t unmei-chan .
+
+    - echo "Stopping and removing the existing container project-unmei"
+    - docker stop project-unmei || true
+    - docker rm project-unmei || true
+
+    - echo "Running the new Docker image as container project-unmei"
+    - docker run -d --name project-unmei unmei-chan
+
+    - echo "Removing dangling Docker images"
+    - docker image prune -f
+  only:
+    - development
