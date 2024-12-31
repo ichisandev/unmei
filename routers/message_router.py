@@ -1,4 +1,5 @@
 import re
+import traceback
 
 from utils import logger, config
 from services.chatbot import memory, chatbot, regex
@@ -19,9 +20,28 @@ async def route(message):
     engage_chatbot = re.search(regex.CHATBOT_CALLER, user_message.lower())
 
     if engage_chatbot:
-        if "poll" in str(message.content).lower():
-            await poll.main(message)
-        elif any(word in str(message.content).lower() for word in generate_image.trigger_words):
-            await generate_image.main(message)
-        else:
-            await chatbot.main(message)
+        try:
+            if "poll" in str(message.content).lower():
+                await poll.main(message)
+            elif any(word in str(message.content).lower() for word in generate_image.trigger_words):
+                await generate_image.main(message)
+            else:
+                await chatbot.main(message)
+        except Exception as e:
+            traceback.print_exc()
+            result = get_serializable_dict(e.__dict__)
+            await message.channel.send(result)
+            return
+
+
+def get_serializable_dict(json_obj):
+    import json
+
+    serializable_dict = {}
+    for key, value in json_obj.items():
+        try:
+            json.dumps(value)
+            serializable_dict[key] = value
+        except Exception:
+            pass
+    return serializable_dict

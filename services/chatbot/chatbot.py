@@ -1,6 +1,5 @@
 import re
 import google.generativeai as genai
-import traceback
 
 from . import memory, gemini, content_fetcher
 from ..agents import link_reader
@@ -35,23 +34,5 @@ async def main(message):
         prompt, generation_config=genai.types.GenerationConfig(max_output_tokens=500)
     )
     result_filtered = result.text.replace("unmei-chan: ", "").replace("mei-chan: ", "")
-    try:
-        await message.channel.send(result_filtered)
-    except Exception as e:
-        traceback.print_exc()
-        result = get_serializable_dict(e.__dict__)
-        await message.channel.send(result)
+    await message.channel.send(result_filtered)
     return
-
-
-def get_serializable_dict(json_obj):
-    import json
-
-    serializable_dict = {}
-    for key, value in json_obj.items():
-        try:
-            json.dumps(value)
-            serializable_dict[key] = value
-        except Exception:
-            pass
-    return serializable_dict

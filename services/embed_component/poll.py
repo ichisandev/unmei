@@ -33,29 +33,9 @@ def parse_poll(response):
 
 async def main(message):
     prompt = memory.get_chat_history(str(message.channel.id))
-    # prompt = str(message.content)
     response = await agent.run(prompt)
     embed = parse_poll(response)
-    try:
-        poll_message = await message.channel.send(embed=embed)
-    except Exception as e:
-        traceback.print_exc()
-        response = get_serializable_dict(e.__dict__)
-        await message.channel.send(response)
-        return
+    poll_message = await message.channel.send(embed=embed)
     for choice in response.data.poll_choice:
         await poll_message.add_reaction(choice.choice_emoji)
     return
-
-
-def get_serializable_dict(json_obj):
-    import json
-
-    serializable_dict = {}
-    for key, value in json_obj.items():
-        try:
-            json.dumps(value)
-            serializable_dict[key] = value
-        except Exception:
-            pass
-    return serializable_dict
