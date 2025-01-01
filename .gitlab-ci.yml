@@ -5,17 +5,14 @@ stages:
 deploy:
   stage: deploy
   before_script:
-    - 'command -v ssh-agent >/dev/null || ( apk add --update openssh )' 
-    - eval $(ssh-agent -s)
-    - echo "$VPS_KEY" | tr -d '\r' | ssh-add -
+    - apk add --no-cache openssh
     - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - ssh-keyscan $VPS_IP >> ~/.ssh/known_hosts
-    - chmod 644 ~/.ssh/known_hosts
+    - echo "$VPS_KEY" > ~/.ssh/id_ed25519
+    - chmod 700 ~/.ssh/id_ed25519
   script:
     - echo "Deploying to VPS"
     - |
-      ssh root@$VPS_IP << EOF
+      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no -t root@$VPS_IP << EOF
       echo "Navigating to project directory"
       cd unmei-chan || exit 1
       echo "Pulling latest commit"
