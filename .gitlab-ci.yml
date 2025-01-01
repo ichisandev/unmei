@@ -1,18 +1,15 @@
-image: alpine
+include: 'https://gitlab.com/gitlab-cd/ssh-template/raw/master/ssh.yml'
 stages:
   - deploy
 
 deploy:
   stage: deploy
   before_script:
-    - apk add --no-cache openssh
-    - mkdir -p ~/.ssh
-    - echo "$VPS_KEY" > ~/.ssh/id_ed25519
-    - chmod 600 ~/.ssh/id_ed25519
+    - ssh_init "$VPS_KEY" "$VPS_IP"
   script:
     - echo "Deploying to VPS"
     - |
-      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no -t root@$VPS_IP << EOF
+      ssh root@$VPS_IP << EOF
       echo "Navigating to project directory"
       cd /path/to/unmei-chan || exit 1
       echo "Pulling latest commit"
