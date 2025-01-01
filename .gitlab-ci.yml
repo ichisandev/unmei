@@ -1,17 +1,18 @@
-include: 'https://gitlab.com/gitlab-cd/ssh-template/raw/master/ssh.yml'
 stages:
   - deploy
 
 deploy:
   stage: deploy
   before_script:
+    - curl -o ssh.sh https://gitlab.com/gitlab-cd/ssh-template/raw/master/ssh.yml
+    - source ssh.sh
     - ssh_init "$VPS_KEY" "$VPS_IP"
   script:
     - echo "Deploying to VPS"
     - |
       ssh root@$VPS_IP << EOF
       echo "Navigating to project directory"
-      cd /path/to/unmei-chan || exit 1
+      cd unmei-chan || exit 1
       echo "Pulling latest commit"
       git pull origin development || exit 1
       echo "Building docker image"
