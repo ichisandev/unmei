@@ -10,7 +10,7 @@ deploy:
   script:
     - echo "Deploying to VPS"
     - |
-      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no root@$VPS_IP << EOF
+      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no -t root@$VPS_IP << EOF
       echo "Navigating to project directory"
       cd /path/to/unmei-chan || exit 1
       echo "Pulling latest commit"
