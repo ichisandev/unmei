@@ -3,21 +3,27 @@ stages:
 
 deploy:
   stage: deploy
+  before_script:
+    - mkdir -p ~/.ssh
+    - echo "$VPS_KEY" > ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
   script:
-    - echo "Pulling the latest code from development branch"
-    - git pull origin development
-
-    - echo "Building a new Docker image unmei-chan"
-    - docker build -t unmei-chan .
-
-    - echo "Stopping and removing the existing container project-unmei"
-    - docker stop project-unmei || true
-    - docker rm project-unmei || true
-
-    - echo "Running the new Docker image as container project-unmei"
-    - docker run -d --name project-unmei unmei-chan
-
-    - echo "Removing dangling Docker images"
-    - docker image prune -f
+    - echo "Deploying to VPS"
+    - |
+      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no root@$VPS_IP << EOF
+      echo "Navigating to project directory"
+      cd /path/to/unmei-chan || exit 1
+      echo "Pulling latest commit"
+      git pull origin development || exit 1
+      echo "Building docker image"
+      docker build -t unmei-chan:latest . || exit 1
+      echo "Stopping and removing previous container"
+      docker stop project-unmei || true
+      docker rm project-unmei || true
+      echo "Running the latest image in a new container"
+      docker run -d --name project-unmei unmei-chan:latest || exit 1
+      echo "Pruning dangling images"
+      docker image prune -f || exit 1
+      EOF
   only:
     - development
