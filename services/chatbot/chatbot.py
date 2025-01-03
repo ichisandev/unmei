@@ -34,7 +34,7 @@ async def main(message):
     result = gemini.model.generate_content(
         prompt
     )
-    result_filtered = result.text.replace("unmei-chan: ", "").replace("mei-chan: ", "").replace("Unmei-chan: ", "").replace("UNMEI-CHAN: ", "")
-    for response_part in textwrap.wrap(result_filtered, 1999):
+    result_filtered = result.text.replace("unmei-chan: ", "").replace("Unmei-chan: ", "").replace("UNMEI-CHAN: ", "").replace("mei-chan", "")
+    for response_part in textwrap.wrap(result_filtered, 1999, expand_tabs=False, replace_whitespace=False, drop_whitespace=False,):
         await message.channel.send(response_part)
     return
