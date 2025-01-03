@@ -1,4 +1,5 @@
 import re
+import textwrap
 import google.generativeai as genai
 
 from . import memory, gemini, content_fetcher
@@ -31,8 +32,9 @@ async def main(message):
         prompt = memory.get_chat_history(str(message.channel.id))
 
     result = gemini.model.generate_content(
-        prompt, generation_config=genai.types.GenerationConfig(max_output_tokens=500)
+        prompt
     )
-    result_filtered = result.text.replace("unmei-chan: ", "").replace("mei-chan: ", "")
-    await message.channel.send(result_filtered)
+    result_filtered = result.text.replace("unmei-chan: ", "").replace("mei-chan: ", "").replace("Unmei-chan: ", "").replace("UNMEI-CHAN: ", "")
+    for response_part in textwrap.wrap(result_filtered, 1999):
+        await message.channel.send(response_part)
     return
