@@ -8,7 +8,7 @@ from openai import OpenAI
 from utils import config
 from services.chatbot import memory
 
-trigger_words = ["gambar", "ilustrasi"]
+trigger_words = ["gambarkan", "gambarin"]
 generate_image_prompt = """
 Kamu adalah gadis yang sangat bersahabat dan loyal bernama unmei-chan.
 Kamu adalah pembuat image prompt.
