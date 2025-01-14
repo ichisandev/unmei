@@ -26,8 +26,8 @@ def get_link_prompt(message):
 async def main(message):
     if message.attachments:
         prompt = get_image_prompt(message)
-    elif "https" in str(message.content):
-        prompt = get_link_prompt(message)
+    # elif "https" in str(message.content):
+    #     prompt = get_link_prompt(message)
     else:
         prompt = memory.get_chat_history(str(message.channel.id))
 
