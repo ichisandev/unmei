@@ -10,15 +10,16 @@ RUN apt-get update                             \
 
 WORKDIR /app
 
+# Install the Python dependencies
+COPY setup.py ./
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir . 
+
 # Copy the required files
-COPY setup.py main.py .env ./
+COPY main.py .env ./
 COPY services ./services
 COPY routers ./routers
 COPY utils ./utils
-
-# Install the Python dependencies
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir . 
 
 # Run the main.py script
 CMD ["python3", "main.py"]
