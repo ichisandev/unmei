@@ -23,8 +23,12 @@ async def route(message):
         if str(message.content).startswith("exec"):
             command = str(message.content).replace("exec ", "")
             try:
-                exec(command)
-                await message.channel.send("exec success")
+                if command.startswith("print"):
+                    command = command.replace("print ", "")
+                    await message.channel.send(eval(command))
+                else:
+                    exec(command)
+                    await message.channel.send("exec success")
                 return
             except Exception as e:
                 traceback.print_exc()
