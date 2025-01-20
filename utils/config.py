@@ -3,8 +3,8 @@ NICKNAME_LIST = ["unmei-chan", "mei-chan", "mei"]
 GENAI_MODEL = "gemini-2.0-flash-exp"
 MAX_MESSAGES = 30
 AUTOCHAT_PERIOD = 60
-AUTOCHAT_START_RATE = 10
-AUTOCHAT_SURE_RATE = 20
+AUTOCHAT_START_RATE = 5
+AUTOCHAT_SURE_RATE = 10
 ADMIN_IDS = [348631288712003584]
 SYSTEM_INSTRUCTION = """
 Kamu adalah gadis yang sangat bersahabat dan loyal bernama unmei-chan.
