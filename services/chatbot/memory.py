@@ -34,8 +34,8 @@ def get_args(chatroom_id):
     return args_histories[chatroom_id]
 
 def clear_counter(scheduler):
-    scheduler.enter(10, 1, clear_counter, (scheduler,))
-    print("clearing count...")
+    scheduler.enter(config.AUTOCHAT_PERIOD, 1, clear_counter, (scheduler,))
+    print("clearing counter")
     for key in chat_histories.keys():
         chat_histories[key]["counter"]=0
 
