@@ -34,8 +34,9 @@ async def route(message):
                 return
 
     engage_chatbot = re.search(regex.get_regex(), user_message.lower())
-    if memory.chat_histories[str(message.channel.id)]["counter"]>=config.AUTOCHAT_START_RATE:
-        auto_chatbot = autochat.gacha(message)
+    if str(message.channel.name).lower() in config.AUTOCHAT_CHANNEL:
+        if memory.chat_histories[str(message.channel.id)]["counter"]>=config.AUTOCHAT_START_RATE:
+            auto_chatbot = autochat.gacha(message)
     if engage_chatbot or auto_chatbot:
         memory.chat_histories[str(message.channel.id)]["counter"] = 0
         try:

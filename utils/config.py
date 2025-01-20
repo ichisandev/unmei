@@ -2,6 +2,7 @@ BOT_NAME = "unmei-chan"
 NICKNAME_LIST = ["unmei-chan", "mei-chan", "mei"]
 GENAI_MODEL = "gemini-2.0-flash-exp"
 MAX_MESSAGES = 30
+AUTOCHAT_CHANNEL = ["debug", "general", "kumpul-kazoku"]
 AUTOCHAT_PERIOD = 60
 AUTOCHAT_START_RATE = 5
 AUTOCHAT_SURE_RATE = 10
