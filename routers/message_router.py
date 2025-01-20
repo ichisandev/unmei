@@ -17,8 +17,22 @@ async def route(message):
 
     if config.BOT_NAME in str(message.author):
         return
+    
+    if message.author.id in config.ADMIN_IDS:
+        if str(message.content).startswith("exec"):
+            command = str(message.content).replace("exec ", "")
+            try:
+                exec(command)
+                await message.channel.send("exec success")
+                return
+            except Exception as e:
+                traceback.print_exc()
+                result = get_serializable_dict(e.__dict__)
+                await message.channel.send("exec failed")
+                await message.channel.send(result)
+                return
 
-    engage_chatbot = re.search(regex.CHATBOT_CALLER, user_message.lower())
+    engage_chatbot = re.search(regex.get_regex(), user_message.lower())
     if memory.chat_histories[str(message.channel.id)]["counter"]>=config.AUTOCHAT_START_RATE:
         auto_chatbot = autochat.gacha(message)
     if engage_chatbot or auto_chatbot:
