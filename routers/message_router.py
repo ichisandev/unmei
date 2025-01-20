@@ -1,3 +1,4 @@
+from os import wait
 import re
 import traceback
 
@@ -36,6 +37,7 @@ async def route(message):
     if memory.chat_histories[str(message.channel.id)]["counter"]>=config.AUTOCHAT_START_RATE:
         auto_chatbot = autochat.gacha(message)
     if engage_chatbot or auto_chatbot:
+        memory.chat_histories[str(message.channel.id)]["counter"] = 0
         try:
             if "poll" in str(message.content).lower():
                 await poll.main(message)

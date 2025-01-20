@@ -8,7 +8,6 @@ def gacha(message):
     rate = config.AUTOCHAT_SURE_RATE
     rng = random.randint(1, rate)
     if rng in chance:
-        memory.chat_histories[str(message.channel.id)]["counter"] = 0
         return True
     else:
         return False
