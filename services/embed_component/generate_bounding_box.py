@@ -35,7 +35,7 @@ async def send_bounding_box(message):
     image = image.resize((width, height), Image.Resampling.LANCZOS)
     draw = ImageDraw.Draw(image)
     response = client.models.generate_content(
-      model="gemini-2.0-pro-exp",
+      model="gemini-1.5-pro",
       contents=[image, str(message.content)],
       config=config
     )
