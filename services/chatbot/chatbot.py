@@ -2,6 +2,8 @@ import re
 import textwrap
 import google.generativeai as genai
 
+from services.embed_component import generate_bounding_box
+
 from . import memory, gemini, content_fetcher
 from ..agents import link_reader
 
@@ -25,7 +27,11 @@ def get_link_prompt(message):
 
 async def main(message):
     if message.attachments:
-        prompt = get_image_prompt(message)
+        if "tandain" in str(message.content).lower():
+            await generate_bounding_box.send_bounding_box(message)
+            return
+        else:
+            prompt = get_image_prompt(message)
     # elif "https" in str(message.content):
     #     prompt = get_link_prompt(message)
     else:
