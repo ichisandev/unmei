@@ -14,7 +14,7 @@ install_requires = [
     "google-generativeai",
     "google-genai",
     "pillow",
-    "pydantic-ai",
+    "pydantic-ai==0.0.16",
     "tiktoken>=0, <1",  # might need later, token counter
     ## file reader
     "python-multipart>=0, <1",  # file upload
