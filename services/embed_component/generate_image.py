@@ -1,9 +1,9 @@
 import os
-import requests
 import io
 import discord
 from pydantic_ai import Agent
-from openai import OpenAI
+from google import genai
+from google.genai import types
 
 from utils import config
 from services.chatbot import memory
@@ -16,21 +16,32 @@ Responlah hanya image prompt yang singkat dan jelas dalam bahasa inggris.
 Fokuskan image prompt pada permintaan terakhir.
 """
 
-client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 agent = Agent(
     model=config.GENAI_MODEL,
     system_prompt=generate_image_prompt,
 )
 
+client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 async def main(message):
+    # prompt = str(message.content).lower().replace("unmei-chan", "").replace("mei", "")
     prompt = memory.get_chat_history(str(message.channel.id))
     agent_response = await agent.run(prompt)
     image_prompt = agent_response.data
     await message.channel.send(image_prompt)
-    response = client.images.generate(size="1024x1024", prompt=image_prompt, model="dall-e-3", style="vivid")
-    image_url = response.data[0].url
-    image_bytes = requests.get(image_url).content
-    with io.BytesIO(image_bytes) as file:
-        await message.channel.send(file=discord.File(file, "generated_image.png"))
+    response = client.models.generate_content(
+        model="models/gemini-2.0-flash-exp",
+        contents=image_prompt,
+        config=types.GenerateContentConfig(response_modalities=['Text', 'Image'])
+    )
+    try:
+        for part in response.candidates[0].content.parts:
+          if part.text is not None:
+            await message.channel.send(part.text)
+          if part.inline_data is not None:
+            with io.BytesIO(part.inline_data.data) as file:
+                await message.channel.send(file=discord.File(file, "generated_image.png"))
+    except:
+        await message.channel.send("Image generation error, your request might be inappropriate")
     return
+
