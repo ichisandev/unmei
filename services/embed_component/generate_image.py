@@ -4,9 +4,12 @@ import discord
 from pydantic_ai import Agent
 from google import genai
 from google.genai import types
+from dotenv import load_dotenv
 
 from utils import config
 from services.chatbot import memory
+
+load_dotenv()
 
 trigger_words = ["gambarkan", "gambarin"]
 generate_image_prompt = """
