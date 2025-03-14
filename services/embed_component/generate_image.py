@@ -27,10 +27,12 @@ agent = Agent(
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 async def main(message):
-    # prompt = str(message.content).lower().replace("unmei-chan", "").replace("mei", "")
-    prompt = memory.get_chat_history(str(message.channel.id))
-    agent_response = await agent.run(prompt)
-    image_prompt = agent_response.data
+    if "gambarkan" in str(message.content).lower():
+        image_prompt = str(message.content).lower().replace("unmei-chan", "").replace("mei", "")
+    else:
+        prompt = memory.get_chat_history(str(message.channel.id))
+        agent_response = await agent.run(prompt)
+        image_prompt = agent_response.data.lower().replace("unmei-chan", "").replace("mei", "")
     await message.channel.send(image_prompt)
     response = client.models.generate_content(
         model="models/gemini-2.0-flash-exp",
