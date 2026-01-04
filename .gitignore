@@ -2,5 +2,5 @@ venv/
 build/
 .env
 __pycache__/
-sara_vanasi.egg-info/
+project_discord_bot.egg-info/
 .vscode/
