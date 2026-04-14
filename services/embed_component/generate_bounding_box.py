@@ -1,3 +1,5 @@
+"""Object detection with bounding boxes using Gemini's structured output."""
+
 from PIL import Image, ImageDraw
 import os
 import requests
@@ -21,9 +23,11 @@ bbox_config = types.GenerateContentConfig(
 )
 
 def normalize_bbox(width, height, bbox):
+    """Convert Gemini's 0-1000 coordinate space to actual pixel coordinates."""
     return [bbox[0]*width/1000, bbox[1]*height/1000, bbox[2]*width/1000, bbox[3]*height/1000]
 
 async def send_bounding_box(message):
+    """Detect objects in an attached image and send back the image with labeled bounding boxes."""
     image = Image.open(requests.get(message.attachments[0].url, stream=True).raw)
     width, height = image.size
     while width>1000 and height>1000:

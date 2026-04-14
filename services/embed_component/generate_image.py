@@ -1,3 +1,5 @@
+"""AI image generation from text prompts using Gemini."""
+
 import io
 import discord
 from pydantic_ai import Agent
@@ -22,6 +24,11 @@ agent = Agent(
 
 
 async def main(message):
+    """Generate an image from the user's prompt and send it to the channel.
+
+    If "gambarkan" is in the message, uses the message text directly as the prompt.
+    Otherwise, uses chat history to generate an image prompt via pydantic-ai agent.
+    """
     if "gambarkan" in str(message.content).lower():
         image_prompt = str(message.content).lower().replace("unmei-chan", "").replace("mei", "")
     else:

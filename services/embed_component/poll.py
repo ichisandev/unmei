@@ -1,3 +1,5 @@
+"""Poll creation from natural language using pydantic-ai structured output."""
+
 import pydantic
 from pydantic_ai import Agent
 import discord
@@ -25,6 +27,7 @@ agent = Agent(
 
 
 def parse_poll(response):
+    """Convert a PollRequest agent response into a Discord embed."""
     title = "📊 " + response.data.poll_question
     description = "\n".join(f"{choice.choice_emoji} {choice.choice}" for choice in response.data.poll_choice)
     embed = discord.Embed(title=title, description=description, color=discord.Color.blue())
@@ -32,6 +35,7 @@ def parse_poll(response):
 
 
 async def main(message):
+    """Generate a poll from chat history and send it as an embed with emoji reactions."""
     prompt = memory.get_chat_history(str(message.channel.id))
     response = await agent.run(prompt)
     embed = parse_poll(response)

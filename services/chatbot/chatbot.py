@@ -1,3 +1,5 @@
+"""Core chatbot logic: builds prompts and sends Gemini responses to Discord."""
+
 import textwrap
 
 from google.genai import types
@@ -7,6 +9,7 @@ from . import memory, gemini, content_fetcher
 
 
 def get_image_prompt(message):
+    """Build a multimodal prompt from message attachments and text content."""
     prompt = [
         {"mime_type": "image/jpeg", "data": content_fetcher.get_image_base64(attachment.url)}
         for attachment in message.attachments
@@ -16,6 +19,13 @@ def get_image_prompt(message):
 
 
 async def main(message):
+    """Process a Discord message and send a Gemini-generated response.
+
+    Handles three cases:
+    - Image attachments: sends images to Gemini for analysis (or bounding box if "tandain")
+    - URLs: uses Gemini's URL Context tool to read and respond about the linked page
+    - Text only: sends channel chat history as context for a conversational reply
+    """
     tools = None
     if message.attachments:
         if "tandain" in str(message.content).lower():

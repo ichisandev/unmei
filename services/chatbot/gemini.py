@@ -1,3 +1,5 @@
+"""Gemini API client with exponential backoff retry logic."""
+
 import os
 import time
 from google import genai
@@ -13,6 +15,15 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 
 def generate_content(prompt, tools=None):
+    """Send a prompt to Gemini and return the response, retrying on rate limits.
+
+    Args:
+        prompt: Text, multimodal content, or chat history to send.
+        tools: Optional list of Gemini tools (e.g. URL Context).
+
+    Returns:
+        GenerateContentResponse on success, None if max retries exceeded.
+    """
     cfg = types.GenerateContentConfig(system_instruction=config.SYSTEM_INSTRUCTION)
     if tools:
         cfg.tools = tools
