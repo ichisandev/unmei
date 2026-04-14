@@ -2,10 +2,6 @@ BOT_NAME = "unmei-chan"
 NICKNAME_LIST = ["unmei-chan", "mei-chan", "mei"]
 GENAI_MODEL = "gemini-2.0-flash-001"
 MAX_MESSAGES = 30
-AUTOCHAT_CHANNEL = ["debug", "general", "kumpul-kazoku"]
-AUTOCHAT_PERIOD = 60
-AUTOCHAT_START_RATE = 700
-AUTOCHAT_SURE_RATE = 28
 ADMIN_IDS = [348631288712003584]
 SYSTEM_INSTRUCTION = """
 ### Identitas Bot

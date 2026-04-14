@@ -1,15 +1,11 @@
-import os
 import io
 import discord
 from pydantic_ai import Agent
-from google import genai
 from google.genai import types
-from dotenv import load_dotenv
 
 from utils import config
-from services.chatbot import memory
-
-load_dotenv()
+from utils.logger import logger
+from services.chatbot import memory, gemini
 
 trigger_words = ["gambarkan", "gambarin"]
 generate_image_prompt = """
@@ -24,7 +20,6 @@ agent = Agent(
     system_prompt=generate_image_prompt,
 )
 
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 async def main(message):
     if "gambarkan" in str(message.content).lower():
@@ -34,19 +29,18 @@ async def main(message):
         agent_response = await agent.run(prompt)
         image_prompt = agent_response.data.lower().replace("unmei-chan", "").replace("mei", "")
     await message.channel.send(image_prompt)
-    response = client.models.generate_content(
+    response = gemini.client.models.generate_content(
         model="models/gemini-2.0-flash-exp",
         contents=image_prompt,
         config=types.GenerateContentConfig(response_modalities=['Text', 'Image'])
     )
     try:
         for part in response.candidates[0].content.parts:
-          if part.text is not None:
-            await message.channel.send(part.text)
-          if part.inline_data is not None:
-            with io.BytesIO(part.inline_data.data) as file:
-                await message.channel.send(file=discord.File(file, "generated_image.png"))
-    except:
+            if part.text is not None:
+                await message.channel.send(part.text)
+            if part.inline_data is not None:
+                with io.BytesIO(part.inline_data.data) as file:
+                    await message.channel.send(file=discord.File(file, "generated_image.png"))
+    except Exception as e:
+        logger.error(f"Image generation error: {e}")
         await message.channel.send("Image generation error, your request might be inappropriate")
-    return
-

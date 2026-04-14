@@ -10,8 +10,6 @@ install_requires = [
     "pandas>=2, <3",
     # "SQLAlchemy>=2.0.23, <3",
     ## gen ai
-    "openai>=1, <2",  # might need later, openai client
-    "google-generativeai",
     "google-genai",
     "pillow",
     "pydantic-ai==0.0.16",
@@ -20,10 +18,7 @@ install_requires = [
     ## file reader
     "python-multipart>=0, <1",  # file upload
     "instructor>=1, <2",  # also output guardrails
-    # "nltk>=3, <4",  # might need later, natural language processing
-    # "babel>=2, <3", # might need later, international datetime
     "httpx==0.27.2",
-    "selenium",
 ]
 
 extras_require = {
