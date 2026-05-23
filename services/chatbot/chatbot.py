@@ -11,7 +11,7 @@ from . import memory, gemini, content_fetcher
 def get_image_prompt(message):
     """Build a multimodal prompt from message attachments and text content."""
     prompt = [
-        {"mime_type": "image/jpeg", "data": content_fetcher.get_image_base64(attachment.url)}
+        types.Part.from_bytes(data=content_fetcher.get_image_bytes(attachment.url), mime_type="image/jpeg")
         for attachment in message.attachments
     ]
     prompt.append(message.content)

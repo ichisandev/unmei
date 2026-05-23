@@ -1,0 +1,29 @@
+Metadata-Version: 2.4
+Name: projct-discord-bot
+Version: 0.1
+Summary: webhook for discord bot
+Author: Muhammad Nur Ichsan
+Requires-Dist: fastapi<1,>=0.104.1
+Requires-Dist: apscheduler
+Requires-Dist: uvicorn[standard]>=0.24.0
+Requires-Dist: discord
+Requires-Dist: pandas<3,>=2
+Requires-Dist: openai<2,>=1
+Requires-Dist: google-generativeai
+Requires-Dist: google-genai
+Requires-Dist: pillow
+Requires-Dist: pydantic-ai==0.0.16
+Requires-Dist: pydantic_core==2.27.2
+Requires-Dist: tiktoken<1,>=0
+Requires-Dist: python-multipart<1,>=0
+Requires-Dist: instructor<2,>=1
+Requires-Dist: httpx==0.27.2
+Requires-Dist: selenium
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+Requires-Dist: pytest-cov; extra == "dev"
+Requires-Dist: httpx; extra == "dev"
+Dynamic: author
+Dynamic: provides-extra
+Dynamic: requires-dist
+Dynamic: summary

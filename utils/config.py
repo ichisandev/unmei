@@ -1,6 +1,6 @@
 BOT_NAME = "unmei-chan"
 NICKNAME_LIST = ["unmei-chan", "mei-chan", "mei"]
-GENAI_MODEL = "gemini-2.0-flash-001"
+GENAI_MODEL = "gemini-2.5-flash-lite"
 MAX_MESSAGES = 30
 ADMIN_IDS = [348631288712003584]
 SYSTEM_INSTRUCTION = """
