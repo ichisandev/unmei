@@ -1,53 +1,54 @@
-"""AI image generation from text prompts using Gemini."""
+"""AI image generation via OpenRouter (chat completions with modalities)."""
 
-import io
+import os
 import discord
-from pydantic_ai import Agent
-from google.genai import types
-
-from utils import config
+import httpx
 from utils.logger import logger
-from services.chatbot import memory, gemini
+
+IMAGE_BASE_URL = os.environ.get("IMAGE_BASE_URL", "")
+IMAGE_API_KEY = os.environ.get("IMAGE_API_KEY", "")
+IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "")
 
 trigger_words = ["gambarkan", "gambarin"]
-generate_image_prompt = """
-Kamu adalah gadis yang sangat bersahabat dan loyal bernama unmei-chan.
-Kamu adalah pembuat image prompt.
-Responlah hanya image prompt yang singkat dan jelas dalam bahasa inggris.
-Fokuskan image prompt pada permintaan terakhir.
-"""
-
-agent = Agent(
-    model=config.GENAI_MODEL,
-    system_prompt=generate_image_prompt,
-)
 
 
 async def main(message):
-    """Generate an image from the user's prompt and send it to the channel.
+    """Generate an image from the user's prompt."""
+    if not IMAGE_BASE_URL or not IMAGE_MODEL:
+        await message.channel.send("Maaf, fitur generate gambar belum tersedia di mode ini 😔")
+        return
 
-    If "gambarkan" is in the message, uses the message text directly as the prompt.
-    Otherwise, uses chat history to generate an image prompt via pydantic-ai agent.
-    """
-    if "gambarkan" in str(message.content).lower():
-        image_prompt = str(message.content).lower().replace("unmei-chan", "").replace("mei", "")
-    else:
-        prompt = memory.get_chat_history(str(message.channel.id))
-        agent_response = await agent.run(prompt)
-        image_prompt = agent_response.data.lower().replace("unmei-chan", "").replace("mei", "")
-    await message.channel.send(image_prompt)
-    response = gemini.client.models.generate_content(
-        model="models/gemini-2.0-flash-exp",
-        contents=image_prompt,
-        config=types.GenerateContentConfig(response_modalities=['Text', 'Image'])
-    )
+    prompt = str(message.content)
+    for word in trigger_words:
+        prompt = prompt.replace(word, "").strip()
+
     try:
-        for part in response.candidates[0].content.parts:
-            if part.text is not None:
-                await message.channel.send(part.text)
-            if part.inline_data is not None:
-                with io.BytesIO(part.inline_data.data) as file:
-                    await message.channel.send(file=discord.File(file, "generated_image.png"))
+        resp = httpx.post(
+            f"{IMAGE_BASE_URL}/chat/completions",
+            json={
+                "model": IMAGE_MODEL,
+                "messages": [{"role": "user", "content": prompt}],
+                "modalities": ["image", "text"],
+            },
+            headers={"Authorization": f"Bearer {IMAGE_API_KEY}"},
+            timeout=120,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        msg = data["choices"][0]["message"]
+
+        if msg.get("images"):
+            # base64 data URL from OpenRouter
+            image_url = msg["images"][0]["image_url"]["url"]
+            # Discord can't embed base64, need to send as file
+            import base64
+            b64_data = image_url.split(",", 1)[1]
+            img_bytes = base64.b64decode(b64_data)
+            file = discord.File(fp=__import__("io").BytesIO(img_bytes), filename="generated.png")
+            await message.channel.send(file=file)
+        else:
+            text = msg.get("content", "Gagal generate gambar, tidak ada output.")
+            await message.channel.send(text[:2000])
     except Exception as e:
-        logger.error(f"Image generation error: {e}")
-        await message.channel.send("Image generation error, your request might be inappropriate")
+        logger.error(f"Image generation failed: {e}")
+        await message.channel.send(f"Gagal generate gambar: {e}")
