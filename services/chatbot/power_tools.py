@@ -2,12 +2,16 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import os
+import random
 import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from urllib.parse import urlparse
+
+import httpx
 
 from utils.logger import logger
 from . import llm, urlreader, websearch
@@ -425,3 +429,136 @@ def export_file(filename: str, content: str) -> tuple[str, dict | None]:
 
     action = {"type": "file", "filename": safe_name, "bytes": data}
     return f"File `{safe_name}` ({len(data)} bytes) siap dikirim ke chat.", action
+
+
+# --------------------------------------------------------------------------- #
+# 5. Server sticker matching & GIF search
+# --------------------------------------------------------------------------- #
+
+_GIF_CACHE_TTL_S = 600.0
+_GIF_CACHE_MAX = 64
+_gif_cache_lock = threading.Lock()
+_gif_cache: dict[tuple, tuple[float, list[str]]] = {}
+
+
+def match_server_sticker(query: str, stickers: list[dict]) -> dict | None:
+    """Fuzzy-match ``query`` against a server's sticker metadata dicts."""
+    q = (query or "").strip().lower()
+    if not q or not stickers:
+        return None
+    q_tokens = [t for t in re.split(r"[\s_\-]+", q) if t]
+    best = None
+    best_score = 0
+    for st in stickers:
+        name = (st.get("name") or "").strip().lower()
+        desc = (st.get("description") or "").strip().lower()
+        emoji = (st.get("emoji") or "").strip().lower()
+        hay = f"{name} {desc} {emoji}"
+        score = 0
+        if q == name:
+            score = 100
+        elif q in name:
+            score = 60
+        elif q in desc or (emoji and q == emoji):
+            score = 40
+        if q_tokens:
+            score += sum(15 for tok in q_tokens if tok in hay)
+        if score > best_score:
+            best_score = score
+            best = st
+    return best if best_score > 0 else None
+
+
+def _is_gif_embed_url(url: str) -> bool:
+    u = (url or "").strip()
+    if not u.startswith(("http://", "https://")):
+        return False
+    p = urlparse(u)
+    host = (p.hostname or "").lower()
+    path = (p.path or "").lower()
+    if host.endswith("tenor.com") and ("/view/" in path or path.endswith(".gif")):
+        return True
+    if host.endswith("giphy.com") and ("/gifs/" in path or path.endswith(".gif")):
+        return True
+    if path.endswith(".gif"):
+        return True
+    return False
+
+
+def _search_gif_tenor_api(query: str, api_key: str) -> list[str]:
+    try:
+        resp = httpx.get(
+            "https://tenor.googleapis.com/v2/search",
+            params={"q": query, "key": api_key, "limit": 6, "media_filter": "gif"},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        out = []
+        for item in resp.json().get("results") or []:
+            u = item.get("itemurl") or ((item.get("media_formats") or {}).get("gif") or {}).get("url")
+            if u and _is_gif_embed_url(u):
+                out.append(u)
+        return out
+    except Exception as exc:  # noqa: BLE001
+        logger.info("Tenor API gif search failed: %s", exc)
+        return []
+
+
+def _search_gif_giphy_api(query: str, api_key: str) -> list[str]:
+    try:
+        resp = httpx.get(
+            "https://api.giphy.com/v1/gifs/search",
+            params={"api_key": api_key, "q": query, "limit": 6, "rating": "pg-13"},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        out = []
+        for item in resp.json().get("data") or []:
+            u = item.get("url") or (((item.get("images") or {}).get("original") or {}).get("url"))
+            if u and _is_gif_embed_url(u):
+                out.append(u)
+        return out
+    except Exception as exc:  # noqa: BLE001
+        logger.info("Giphy API gif search failed: %s", exc)
+        return []
+
+
+def search_gif(query: str) -> str | None:
+    """Find a Discord-embeddable GIF URL (Tenor/Giphy/.gif) for ``query``."""
+    q = " ".join((query or "").strip().split())
+    if not q:
+        return None
+
+    cache_key = (q.lower(), id(_raw_search_hits))
+    now = time.monotonic()
+    with _gif_cache_lock:
+        hit = _gif_cache.get(cache_key)
+        if hit is not None and (now - hit[0]) < _GIF_CACHE_TTL_S and hit[1]:
+            return random.choice(hit[1][:3])
+
+    urls: list[str] = []
+    tenor_key = os.environ.get("TENOR_API_KEY", "").strip()
+    if tenor_key:
+        urls = _search_gif_tenor_api(q, tenor_key)
+    if not urls:
+        giphy_key = os.environ.get("GIPHY_API_KEY", "").strip()
+        if giphy_key:
+            urls = _search_gif_giphy_api(q, giphy_key)
+    if not urls:
+        hits = _raw_search_hits(f"{q} site:tenor.com/view OR site:giphy.com/gifs", max_results=8)
+        seen: set[str] = set()
+        for h in hits:
+            u = (h.get("url") or "").strip()
+            if u and u not in seen and _is_gif_embed_url(u):
+                seen.add(u)
+                urls.append(u)
+
+    if not urls:
+        return None
+
+    with _gif_cache_lock:
+        if len(_gif_cache) >= _GIF_CACHE_MAX:
+            oldest = min(_gif_cache, key=lambda k: _gif_cache[k][0])
+            _gif_cache.pop(oldest, None)
+        _gif_cache[cache_key] = (now, urls)
+    return random.choice(urls[:3])

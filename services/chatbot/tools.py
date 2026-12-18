@@ -556,6 +556,49 @@ _MANAGE_SCHEDULED_TASKS_TOOL = {
     },
 }
 
+_SEND_STICKER_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "send_sticker",
+        "description": (
+            "Kirim stiker khusus milik server Discord ini (atau lihat daftar stiker server jika "
+            "`query` kosong / 'list'). Pakai saat pengguna meminta stiker atau saat cocok dengan "
+            "ekspresi obrolan."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Nama/kata kunci stiker server yang ingin dikirim, atau kosong/'list' untuk melihat daftar stiker.",
+                },
+            },
+            "required": [],
+        },
+    },
+}
+
+_SEND_GIF_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "send_gif",
+        "description": (
+            "Cari dan kirim GIF reaksi/animasi (Tenor/Giphy) ke channel. Cocok saat pengguna "
+            "meminta GIF atau untuk reaksi ekspresif."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Kata kunci GIF dalam bahasa Inggris atau Indonesia (mis. 'anime happy dance', 'thumbs up cat').",
+                },
+            },
+            "required": ["query"],
+        },
+    },
+}
+
 _ALL_TOOLS = [
     _FETCH_TOOL,
     _RECALL_TOOL,
@@ -575,6 +618,8 @@ _ALL_TOOLS = [
     _EXPORT_FILE_TOOL,
     _SCHEDULE_TASK_TOOL,
     _MANAGE_SCHEDULED_TASKS_TOOL,
+    _SEND_STICKER_TOOL,
+    _SEND_GIF_TOOL,
 ]
 
 _ANSWER_NOW = {
@@ -603,6 +648,7 @@ def _execute_tool(
     author=None,
     pending_actions=None,
     resolve_image_url=None,
+    guild_stickers=None,
 ) -> str:
     """Dispatch one LLM tool call and return its string result."""
     metrics.record_tool(name)
@@ -948,6 +994,37 @@ def _execute_tool(
             return reply or f"Tugas [#{tid}] selesai dijalankan tanpa teks output."
         return f"Aksi tidak dikenal: {action}"
 
+    if name == "send_sticker":
+        stickers = list(guild_stickers or [])
+        if not stickers:
+            return "Server ini belum punya stiker khusus (atau kita sedang di DM)."
+        query = (args.get("query") or "").strip()
+        if not query or query.lower() in ("list", "daftar", "all", "semua"):
+            names = ", ".join(s["name"] for s in stickers[:40])
+            return f"Stiker server yang tersedia ({len(stickers)}): {names}"
+        matched = power_tools.match_server_sticker(query, stickers)
+        if not matched:
+            names = ", ".join(s["name"] for s in stickers[:25])
+            return f"Tidak menemukan stiker server yang cocok dengan '{query}'. Stiker tersedia: {names}"
+        if pending_actions is not None:
+            pending_actions.append({
+                "type": "sticker",
+                "sticker_id": matched["id"],
+                "name": matched["name"],
+            })
+        return f"Stiker server '{matched['name']}' siap dikirim ke channel."
+
+    if name == "send_gif":
+        query = (args.get("query") or "").strip()
+        if not query:
+            return "Kata kunci GIF tidak boleh kosong."
+        gif_url = power_tools.search_gif(query)
+        if not gif_url:
+            return f"Tidak menemukan GIF yang cocok untuk '{query}'."
+        if pending_actions is not None:
+            pending_actions.append({"type": "gif", "url": gif_url})
+        return f"GIF untuk '{query}' ditemukan dan akan dikirim ke channel."
+
     return f"Tool tidak dikenal: {name}"
 
 
@@ -1011,6 +1088,11 @@ def _describe_tool_call(call) -> str:
         line = f"🗓️ Menjadwalkan tugas: {args.get('title', '')}"
     elif name == "manage_scheduled_tasks":
         line = f"🗓️ Mengelola tugas terjadwal ({args.get('action', 'list')})"
+    elif name == "send_sticker":
+        q = args.get("query", "")
+        line = f"🏷️ Memilih stiker: {q}" if q else "🏷️ Melihat stiker server"
+    elif name == "send_gif":
+        line = f"🎞️ Mencari GIF: {args.get('query', '')}"
     else:
         line = f"🔧 {name}"
     return _short(line, _STATUS_ARG_CHARS + 20)
@@ -1028,6 +1110,7 @@ def _generate_with_tools(
     pending_actions=None,
     resolve_image_url=None,
     allow_schedule: bool = True,
+    guild_stickers=None,
 ):
     """Run a bounded tool-use loop so the model can call tools before replying.
     Returns reply text or None.
@@ -1092,6 +1175,7 @@ def _generate_with_tools(
                 author=author,
                 pending_actions=local_action_lists[idx] if pending_actions is not None else None,
                 resolve_image_url=resolve_image_url,
+                guild_stickers=guild_stickers,
             )
 
         pool = ThreadPoolExecutor(max_workers=min(_MAX_PARALLEL_TOOLS, len(tool_calls)))

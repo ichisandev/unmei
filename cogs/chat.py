@@ -378,6 +378,20 @@ class ChatCog(commands.Cog):
             )
         extra_context = "\n\n".join(extra_parts) if extra_parts else None
 
+        guild_stickers: list[dict] = []
+        if message.guild is not None:
+            for st in getattr(message.guild, "stickers", None) or []:
+                guild_stickers.append({
+                    "id": st.id,
+                    "name": getattr(st, "name", ""),
+                    "description": getattr(st, "description", "") or "",
+                    "emoji": getattr(st, "emoji", "") or "",
+                })
+        if guild_stickers:
+            sticker_names = ", ".join(s["name"] for s in guild_stickers[:30])
+            sticker_note = f"### Stiker server yang tersedia\n{sticker_names}"
+            extra_context = f"{extra_context}\n\n{sticker_note}" if extra_context else sticker_note
+
         messages = brain.build_messages(
             channel_id=channel_id,
             guild_id=guild_id,
@@ -423,6 +437,7 @@ class ChatCog(commands.Cog):
                     on_delta=on_delta,
                     pending_actions=pending_actions,
                     resolve_image_url=resolve_image_url,
+                    guild_stickers=guild_stickers,
                 )
         finally:
             steps.put_nowait(None)
@@ -469,6 +484,20 @@ class ChatCog(commands.Cog):
                     fname = act.get("filename") or "output.txt"
                     file = discord.File(fp=io.BytesIO(act["bytes"]), filename=fname)
                     await message.channel.send(file=file)
+                elif kind == "sticker" and act.get("sticker_id") is not None:
+                    sid = act["sticker_id"]
+                    sticker_obj = None
+                    if message.guild is not None:
+                        sticker_obj = next(
+                            (s for s in (getattr(message.guild, "stickers", None) or []) if s.id == sid),
+                            None,
+                        )
+                    if sticker_obj is None:
+                        sticker_obj = self.bot.get_sticker(sid)
+                    if sticker_obj is not None:
+                        await message.channel.send(stickers=[sticker_obj])
+                elif kind == "gif" and act.get("url"):
+                    await message.channel.send(act["url"])
             except Exception as exc:  # noqa: BLE001
                 logger.error("Failed executing pending action %s: %s", kind, exc)
 

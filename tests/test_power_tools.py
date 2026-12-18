@@ -216,3 +216,50 @@ def test_generate_image_env_fallback_multiformat_and_images_endpoint(monkeypatch
     # 3. Private URL in image ref is refused (SSRF guard)
     monkeypatch.setattr(generate_image.urlreader, "_is_public_host", lambda h: False)
     assert generate_image._decode_image_ref("http://127.0.0.1:8080/secret.png") is None
+
+
+def test_send_sticker_and_send_gif_tools(monkeypatch):
+    stickers = [
+        {"id": 101, "name": "unmei_happy", "description": "senang banget", "emoji": "😄"},
+        {"id": 102, "name": "kucing_kaget", "description": "shocked cat", "emoji": "🙀"},
+    ]
+
+    # List stickers
+    listed = tools._execute_tool("send_sticker", json.dumps({"query": "list"}), guild_stickers=stickers)
+    assert "unmei_happy" in listed and "kucing_kaget" in listed
+
+    # Fuzzy match & pending action
+    pending = []
+    res = tools._execute_tool(
+        "send_sticker",
+        json.dumps({"query": "shocked cat"}),
+        pending_actions=pending,
+        guild_stickers=stickers,
+    )
+    assert "kucing_kaget" in res
+    assert pending == [{"type": "sticker", "sticker_id": 102, "name": "kucing_kaget"}]
+
+    # Empty stickers (DM)
+    dm_res = tools._execute_tool("send_sticker", json.dumps({"query": "happy"}), guild_stickers=[])
+    assert "belum punya stiker" in dm_res
+
+    # GIF search via keyless SearXNG/web fallback
+    power_tools._gif_cache.clear()
+    monkeypatch.delenv("TENOR_API_KEY", raising=False)
+    monkeypatch.delenv("GIPHY_API_KEY", raising=False)
+    monkeypatch.setattr(
+        power_tools,
+        "_raw_search_hits",
+        lambda q, max_results=8: [
+            {"title": "Not a gif", "url": "https://example.com/blog"},
+            {"title": "Happy Cat GIF", "url": "https://tenor.com/view/happy-cat-gif-123456"},
+        ],
+    )
+    gif_pending = []
+    gif_res = tools._execute_tool(
+        "send_gif",
+        json.dumps({"query": "happy cat"}),
+        pending_actions=gif_pending,
+    )
+    assert "ditemukan" in gif_res
+    assert gif_pending == [{"type": "gif", "url": "https://tenor.com/view/happy-cat-gif-123456"}]

@@ -255,6 +255,8 @@ def test_generate_with_tools_advertises_all_tools(monkeypatch):
         "export_file",
         "schedule_task",
         "manage_scheduled_tasks",
+        "send_sticker",
+        "send_gif",
     ]]
 
 
