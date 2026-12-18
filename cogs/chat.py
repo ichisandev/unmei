@@ -505,8 +505,52 @@ class ChatCog(commands.Cog):
                         await message.channel.send(stickers=[sticker_obj])
                 elif kind == "gif" and act.get("url"):
                     await message.channel.send(act["url"])
+                elif kind == "delete_bot_messages":
+                    await self._delete_own_messages(
+                        message,
+                        count=int(act.get("count") or 1),
+                        target=str(act.get("target") or "auto"),
+                    )
             except Exception as exc:  # noqa: BLE001
                 logger.error("Failed executing pending action %s: %s", kind, exc)
+
+    async def _delete_own_messages(self, message, *, count: int = 1, target: str = "auto") -> int:
+        """Delete the bot's own replied message or last ``count`` bot messages before ``message``."""
+        bot_uid = getattr(getattr(self.bot, "user", None), "id", None)
+        if bot_uid is None:
+            return 0
+        deleted = 0
+
+        # 1. If user replied to one of the bot's own messages, delete that exact message.
+        if target in ("auto", "replied") and getattr(message, "reference", None) and message.reference.message_id:
+            ref_msg = getattr(message.reference, "resolved", None)
+            if ref_msg is None:
+                try:
+                    ref_msg = await message.channel.fetch_message(message.reference.message_id)
+                except Exception:  # noqa: BLE001
+                    ref_msg = None
+            if ref_msg is not None and getattr(getattr(ref_msg, "author", None), "id", None) == bot_uid:
+                try:
+                    await ref_msg.delete()
+                    return 1
+                except discord.HTTPException as exc:
+                    logger.warning("Failed deleting replied bot message: %s", exc)
+                    return 0
+            if target == "replied":
+                return 0
+
+        # 2. Otherwise delete up to ``count`` recent bot messages sent before ``message``.
+        limit = max(1, min(int(count), 5))
+        async for hist_msg in message.channel.history(limit=30, before=message):
+            if getattr(getattr(hist_msg, "author", None), "id", None) == bot_uid:
+                try:
+                    await hist_msg.delete()
+                    deleted += 1
+                except discord.HTTPException as exc:
+                    logger.warning("Failed deleting bot message %s: %s", hist_msg.id, exc)
+                if deleted >= limit:
+                    break
+        return deleted
 
     # ---- attachments (multi-attachment + direct vision) ----------------- #
 

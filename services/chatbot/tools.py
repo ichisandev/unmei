@@ -599,6 +599,33 @@ _SEND_GIF_TOOL = {
     },
 }
 
+_DELETE_MESSAGE_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "delete_my_message",
+        "description": (
+            "Hapus pesan atau gambar yang dikirim oleh bot sendiri di channel ini "
+            "(baik pesan bot spesifik yang sedang di-reply pengguna, maupun 1–5 pesan/gambar "
+            "terakhir milik bot). Hanya menghapus pesan milik bot sendiri, bukan pesan orang lain."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer",
+                    "description": "Jumlah pesan/gambar bot terakhir yang dihapus (1-5, default 1). Diabaikan jika pengguna me-reply pesan bot tertentu.",
+                },
+                "target": {
+                    "type": "string",
+                    "enum": ["auto", "replied", "recent"],
+                    "description": "'auto' (default: hapus pesan bot yang di-reply jika ada, else pesan bot terakhir), 'replied', atau 'recent'.",
+                },
+            },
+            "required": [],
+        },
+    },
+}
+
 _ALL_TOOLS = [
     _FETCH_TOOL,
     _RECALL_TOOL,
@@ -620,6 +647,7 @@ _ALL_TOOLS = [
     _MANAGE_SCHEDULED_TASKS_TOOL,
     _SEND_STICKER_TOOL,
     _SEND_GIF_TOOL,
+    _DELETE_MESSAGE_TOOL,
 ]
 
 _ANSWER_NOW = {
@@ -1031,6 +1059,18 @@ def _execute_tool(
             pending_actions.append({"type": "gif", "url": gif_url})
         return f"GIF untuk '{query}' ditemukan dan akan dikirim ke channel."
 
+    if name == "delete_my_message":
+        try:
+            count = max(1, min(int(args.get("count") or 1), 5))
+        except (TypeError, ValueError):
+            count = 1
+        target = (args.get("target") or "auto").strip().lower()
+        if target not in ("auto", "replied", "recent"):
+            target = "auto"
+        if pending_actions is not None:
+            pending_actions.append({"type": "delete_bot_messages", "count": count, "target": target})
+        return f"Siap menghapus {count} pesan/gambar terakhir milikku di channel ini."
+
     return f"Tool tidak dikenal: {name}"
 
 
@@ -1099,6 +1139,8 @@ def _describe_tool_call(call) -> str:
         line = f"🏷️ Memilih stiker: {q}" if q else "🏷️ Melihat stiker server"
     elif name == "send_gif":
         line = f"🎞️ Mencari GIF: {args.get('query', '')}"
+    elif name == "delete_my_message":
+        line = "🗑️ Menghapus pesanku…"
     else:
         line = f"🔧 {name}"
     return _short(line, _STATUS_ARG_CHARS + 20)

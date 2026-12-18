@@ -257,6 +257,7 @@ def test_generate_with_tools_advertises_all_tools(monkeypatch):
         "manage_scheduled_tasks",
         "send_sticker",
         "send_gif",
+        "delete_my_message",
     ]]
 
 

@@ -263,3 +263,40 @@ def test_send_sticker_and_send_gif_tools(monkeypatch):
     )
     assert "ditemukan" in gif_res
     assert gif_pending == [{"type": "gif", "url": "https://tenor.com/view/happy-cat-gif-123456"}]
+
+
+def test_delete_my_message_tool_and_handler():
+    import asyncio
+    from types import SimpleNamespace
+    from cogs.chat import ChatCog
+
+    pending = []
+    out = tools._execute_tool(
+        "delete_my_message",
+        json.dumps({"count": 99, "target": "recent"}),
+        pending_actions=pending,
+    )
+    assert "Siap menghapus 5" in out
+    assert pending == [{"type": "delete_bot_messages", "count": 5, "target": "recent"}]
+
+    # Verify ChatCog._delete_own_messages deletes only bot's own messages
+    deleted_ids = []
+
+    class _FakeMsg:
+        def __init__(self, mid, uid):
+            self.id = mid
+            self.author = SimpleNamespace(id=uid)
+
+        async def delete(self):
+            deleted_ids.append(self.id)
+
+    class _FakeChannel:
+        async def history(self, limit=30, before=None):
+            for m in [_FakeMsg(10, 999), _FakeMsg(9, 42), _FakeMsg(8, 42)]:
+                yield m
+
+    cog = ChatCog(SimpleNamespace(user=SimpleNamespace(id=42)))
+    req_msg = SimpleNamespace(id=11, channel=_FakeChannel(), reference=None)
+    n = asyncio.run(cog._delete_own_messages(req_msg, count=2, target="recent"))
+    assert n == 2
+    assert deleted_ids == [9, 8]  # skipped user message 10
