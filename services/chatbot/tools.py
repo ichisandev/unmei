@@ -889,10 +889,17 @@ def _execute_tool(
         if caller_user_id is None:
             return "Tidak ada konteks pengguna."
         action = (args.get("action") or "list").strip().lower()
+        # In server/group channels (guild_id is not None), strictly scope to this channel
+        # so private DM tasks or tasks from other channels are never leaked.
+        scope_channel = channel_id if (guild_id is not None and channel_id is not None) else None
         if action == "list":
-            tasks = store.list_scheduled_tasks(caller_user_id)
+            tasks = store.list_scheduled_tasks(caller_user_id, channel_id=scope_channel)
             if not tasks:
-                return "Kamu belum punya tugas agentic terjadwal."
+                return (
+                    "Kamu belum punya tugas agentic terjadwal di channel ini."
+                    if scope_channel is not None
+                    else "Kamu belum punya tugas agentic terjadwal."
+                )
             lines = []
             for t in tasks:
                 badge = "🟢 aktif" if t["enabled"] else "⏸️ nonaktif"
@@ -909,9 +916,9 @@ def _execute_tool(
         except (TypeError, ValueError):
             return f"Berikan `task_id` yang valid untuk aksi '{action}'."
 
-        task = store.get_scheduled_task(tid, caller_user_id)
+        task = store.get_scheduled_task(tid, caller_user_id, channel_id=scope_channel)
         if not task:
-            return f"Tugas [#{tid}] tidak ditemukan atau bukan milikmu."
+            return f"Tugas [#{tid}] tidak ditemukan di channel ini atau bukan milikmu."
 
         if action == "history":
             runs = store.recent_scheduled_task_runs(tid, limit=5)
