@@ -385,24 +385,30 @@ class RemindersCog(commands.Cog):
 
     # ---- /tasks --------------------------------------------------------- #
 
-    @tasks_group.command(name="list", description="Lihat daftar tugas agentic terjadwal milikmu.")
+    @tasks_group.command(name="list", description="Lihat daftar tugas agentic terjadwal.")
     async def tasks_list(self, interaction: discord.Interaction) -> None:
-        items = store.list_scheduled_tasks(str(interaction.user.id))
+        is_adm = _is_privileged(interaction) and interaction.guild is not None
+        items = store.list_scheduled_tasks(
+            None if is_adm else str(interaction.user.id),
+            channel_id=str(interaction.channel_id) if interaction.guild is not None else None,
+        )
         if not items:
-            await interaction.response.send_message("Kamu belum punya tugas agentic terjadwal.", ephemeral=True)
+            await interaction.response.send_message("Belum ada tugas agentic terjadwal.", ephemeral=True)
             return
         lines = []
         for t in items:
             badge = "🟢 aktif" if t["enabled"] else "⏸️ nonaktif"
             desc = scheduler.describe_schedule(t["schedule_spec"])
             nxt = f"<t:{t['next_run_at']}:R>" if t.get("next_run_at") else "selesai"
-            lines.append(f"• `[#{t['id']}]` **{t['title']}** ({badge}, {desc}, jalan {t['run_count']}x, berikutnya: {nxt})")
-        await interaction.response.send_message(("🤖 Tugas terjadwalmu:\n" + "\n".join(lines))[:1990], ephemeral=True)
+            owner_tag = f", oleh <@{t['user_id']}>" if is_adm and str(t["user_id"]) != str(interaction.user.id) else ""
+            lines.append(f"• `[#{t['id']}]` **{t['title']}** ({badge}, {desc}, jalan {t['run_count']}x{owner_tag}, berikutnya: {nxt})")
+        await interaction.response.send_message(("🤖 Tugas terjadwal:\n" + "\n".join(lines))[:1990], ephemeral=True)
 
     @tasks_group.command(name="pause", description="Jeda sementara tugas terjadwal berdasarkan ID.")
     @app_commands.describe(task_id="ID tugas (lihat lewat /tasks list).")
     async def tasks_pause(self, interaction: discord.Interaction, task_id: int) -> None:
-        ok = store.set_scheduled_task_enabled(task_id, str(interaction.user.id), False)
+        owner = None if (_is_privileged(interaction) and interaction.guild is not None) else str(interaction.user.id)
+        ok = store.set_scheduled_task_enabled(task_id, owner, False)
         await interaction.response.send_message(
             f"Tugas `[#{task_id}]` dijeda ⏸️" if ok else f"Tugas `[#{task_id}]` tidak ditemukan atau bukan milikmu.",
             ephemeral=True,
@@ -411,8 +417,8 @@ class RemindersCog(commands.Cog):
     @tasks_group.command(name="resume", description="Aktifkan kembali tugas terjadwal yang dijeda.")
     @app_commands.describe(task_id="ID tugas (lihat lewat /tasks list).")
     async def tasks_resume(self, interaction: discord.Interaction, task_id: int) -> None:
-        uid = str(interaction.user.id)
-        t = store.get_scheduled_task(task_id, uid)
+        owner = None if (_is_privileged(interaction) and interaction.guild is not None) else str(interaction.user.id)
+        t = store.get_scheduled_task(task_id, owner)
         if not t:
             await interaction.response.send_message(
                 f"Tugas `[#{task_id}]` tidak ditemukan atau bukan milikmu.", ephemeral=True
@@ -424,7 +430,7 @@ class RemindersCog(commands.Cog):
                 f"Tugas `[#{task_id}]` bersifat sekali jalan dan sudah selesai.", ephemeral=True
             )
             return
-        store.set_scheduled_task_enabled(task_id, uid, True, next_run_at=nxt)
+        store.set_scheduled_task_enabled(task_id, owner, True, next_run_at=nxt)
         await interaction.response.send_message(
             f"Tugas `[#{task_id}]` diaktifkan lagi ▶️ (berikutnya: <t:{nxt}:R>).", ephemeral=True
         )
@@ -432,7 +438,8 @@ class RemindersCog(commands.Cog):
     @tasks_group.command(name="delete", description="Hapus tugas terjadwal berdasarkan ID.")
     @app_commands.describe(task_id="ID tugas yang ingin dihapus.")
     async def tasks_delete(self, interaction: discord.Interaction, task_id: int) -> None:
-        ok = store.delete_scheduled_task(task_id, str(interaction.user.id))
+        owner = None if (_is_privileged(interaction) and interaction.guild is not None) else str(interaction.user.id)
+        ok = store.delete_scheduled_task(task_id, owner)
         await interaction.response.send_message(
             f"Tugas `[#{task_id}]` dihapus 🗑️" if ok else f"Tugas `[#{task_id}]` tidak ditemukan atau bukan milikmu.",
             ephemeral=True,

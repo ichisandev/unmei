@@ -423,6 +423,12 @@ class ChatCog(commands.Cog):
             )
             return fut.result(timeout=10)
 
+        perms = getattr(message.author, "guild_permissions", None)
+        caller_is_admin = (
+            str(user_id) in {str(i) for i in config.ADMIN_IDS}
+            or bool(perms and (perms.administrator or perms.manage_guild))
+        )
+
         status_task = asyncio.create_task(self._run_status(message, steps, status))
         try:
             async with message.channel.typing():
@@ -438,6 +444,7 @@ class ChatCog(commands.Cog):
                     pending_actions=pending_actions,
                     resolve_image_url=resolve_image_url,
                     guild_stickers=guild_stickers,
+                    is_admin=caller_is_admin,
                 )
         finally:
             steps.put_nowait(None)
