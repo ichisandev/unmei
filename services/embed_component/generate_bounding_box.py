@@ -1,56 +1,5 @@
-"""Object detection with bounding boxes using Gemini's structured output."""
+"""Object detection with bounding boxes - placeholder (requires a vision grounding API)."""
 
-from PIL import Image, ImageDraw
-import os
-import requests
-import discord
-import io
-from pydantic import BaseModel
-from google.genai import types
-
-from services.chatbot.gemini import client
-
-class BoundingBox(BaseModel):
-    label: str
-    xmin: float
-    ymin: float
-    xmax: float
-    ymax: float
-
-bbox_config = types.GenerateContentConfig(
-    response_mime_type='application/json',
-    response_schema=list[BoundingBox],
-)
-
-def normalize_bbox(width, height, bbox):
-    """Convert Gemini's 0-1000 coordinate space to actual pixel coordinates."""
-    return [bbox[0]*width/1000, bbox[1]*height/1000, bbox[2]*width/1000, bbox[3]*height/1000]
 
 async def send_bounding_box(message):
-    """Detect objects in an attached image and send back the image with labeled bounding boxes."""
-    image = Image.open(requests.get(message.attachments[0].url, stream=True).raw)
-    width, height = image.size
-    while width>1000 and height>1000:
-        width = int(width/2)
-        height = int(height/2)
-    image = image.resize((width, height), Image.Resampling.LANCZOS)
-    draw = ImageDraw.Draw(image)
-    response = client.models.generate_content(
-      model="gemini-2.0-flash-001",
-      contents=[image, str(message.content)],
-      config=bbox_config,
-    )
-    # font = ImageFont.truetype(font=,size=20)
-    for object_box in response.parsed:
-        label = object_box.label
-        bbox = [object_box.xmin, object_box.ymin, object_box.xmax, object_box.ymax]
-        normalized_bbox = normalize_bbox(width, height, bbox)
-        draw.rectangle(normalized_bbox, outline="red", width=5)
-        draw.text((normalized_bbox[0], normalized_bbox[1]), label, fill= "yellow")
-    img_byte_arr = io.BytesIO()
-    image.save(img_byte_arr, format='PNG')
-    img_byte_arr = img_byte_arr.getvalue()
-    with io.BytesIO(img_byte_arr) as file:
-        await message.channel.send(file=discord.File(file, "generated_bounding_box.png"))
-    return
-
+    await message.channel.send("Maaf, fitur tandain gambar belum tersedia di mode ini 😔")

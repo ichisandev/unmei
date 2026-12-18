@@ -1,0 +1,131 @@
+"""Unit tests for the agentic task scheduler (cron/interval/one-shot, store CRUD, tools, safety)."""
+
+from datetime import datetime, timezone
+import json
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from memory import store
+from services.chatbot import llm, scheduler, tools
+
+
+def test_parse_schedule_variants_and_safety():
+    # Fixed reference: Friday 2026-12-18 07:00 WIB
+    tz = ZoneInfo("Asia/Jakarta")
+    now_ts = int(datetime(2026, 12, 18, 7, 0, tzinfo=tz).timestamp())
+
+    spec, nxt = scheduler.parse_schedule("daily 08:00", "Asia/Jakarta", now_ts=now_ts)
+    assert spec == "cron:0 8 * * *"
+    assert datetime.fromtimestamp(nxt, tz).hour == 8
+    assert datetime.fromtimestamp(nxt, tz).day == 18
+
+    spec_wd, nxt_wd = scheduler.parse_schedule("weekdays 09:00", "Asia/Jakarta", now_ts=now_ts)
+    assert spec_wd == "cron:0 9 * * 1-5"
+    assert datetime.fromtimestamp(nxt_wd, tz).weekday() < 5
+
+    spec_wk, nxt_wk = scheduler.parse_schedule("weekly mon 10:30", "Asia/Jakarta", now_ts=now_ts)
+    assert spec_wk == "cron:30 10 * * 1"
+    dt_wk = datetime.fromtimestamp(nxt_wk, tz)
+    assert dt_wk.weekday() == 0 and dt_wk.hour == 10 and dt_wk.minute == 30
+
+    spec_iv, nxt_iv = scheduler.parse_schedule("every 6h", "Asia/Jakarta", now_ts=now_ts)
+    assert spec_iv == "every:21600"
+    assert nxt_iv == now_ts + 21600
+
+    spec_cron, nxt_cron = scheduler.parse_schedule("*/15 * * * *", "Asia/Jakarta", now_ts=now_ts)
+    assert spec_cron == "cron:*/15 * * * *"
+    assert datetime.fromtimestamp(nxt_cron, tz).minute == 15
+
+    spec_once, nxt_once = scheduler.parse_schedule("in 2 hours", "Asia/Jakarta", now_ts=now_ts)
+    assert spec_once == "once"
+    assert nxt_once == now_ts + 7200
+    assert scheduler.compute_next_run("once") is None
+
+    # Minimum 15m guard
+    with pytest.raises(ValueError):
+        scheduler.parse_schedule("every 5m", "Asia/Jakarta", now_ts=now_ts)
+    with pytest.raises(ValueError):
+        scheduler.parse_schedule("*/5 * * * *", "Asia/Jakarta", now_ts=now_ts)
+
+
+def test_scheduled_tasks_store_and_tools_end_to_end(tmp_path, monkeypatch):
+    store.init(str(tmp_path / "sched.db"))
+    try:
+        # Create via schedule_task tool
+        res = tools._execute_tool(
+            "schedule_task",
+            json.dumps({
+                "title": "Berita Docker",
+                "instruction": "Cari 3 berita Docker terbaru hari ini.",
+                "schedule": "every 1h",
+                "max_runs": 2,
+            }),
+            guild_id="g1",
+            caller_user_id="u1",
+            channel_id="c1",
+        )
+        assert "Berita Docker" in res
+        tasks = store.list_scheduled_tasks("u1")
+        assert len(tasks) == 1
+        tid = tasks[0]["id"]
+
+        # List via manage_scheduled_tasks
+        listed = tools._execute_tool(
+            "manage_scheduled_tasks",
+            json.dumps({"action": "list"}),
+            caller_user_id="u1",
+        )
+        assert f"[#{tid}]" in listed and "Berita Docker" in listed
+
+        # Pause & resume
+        paused = tools._execute_tool(
+            "manage_scheduled_tasks",
+            json.dumps({"action": "pause", "task_id": tid}),
+            caller_user_id="u1",
+        )
+        assert "dijeda" in paused
+        assert store.get_scheduled_task(tid)["enabled"] == 0
+
+        resumed = tools._execute_tool(
+            "manage_scheduled_tasks",
+            json.dumps({"action": "resume", "task_id": tid}),
+            caller_user_id="u1",
+        )
+        assert "diaktifkan" in resumed
+        assert store.get_scheduled_task(tid)["enabled"] == 1
+
+        # Recursive scheduling guard: run_scheduled_task hides schedule_task & manage_scheduled_tasks
+        offered_tool_names = []
+
+        def _fake_chat(convo, tools=None, **kwargs):
+            offered_tool_names.append([t["function"]["name"] for t in (tools or [])])
+            return {"role": "assistant", "content": "Ringkasan berita Docker siap!"}
+
+        monkeypatch.setattr(llm, "chat_message", _fake_chat)
+        reply, actions = scheduler.run_scheduled_task(
+            store.get_scheduled_task(tid),
+            generate_fn=tools._generate_with_tools,
+        )
+        assert reply == "Ringkasan berita Docker siap!"
+        assert "schedule_task" not in offered_tool_names[0]
+        assert "manage_scheduled_tasks" not in offered_tool_names[0]
+        assert "web_search" in offered_tool_names[0]
+
+        # max_runs=2 disables task after 2nd run
+        store.mark_scheduled_task_ran(tid, next_run_at=9999999999, status="ok")
+        assert store.get_scheduled_task(tid)["enabled"] == 1
+        store.mark_scheduled_task_ran(tid, next_run_at=9999999999, status="ok")
+        assert store.get_scheduled_task(tid)["enabled"] == 0
+        assert store.get_scheduled_task(tid)["next_run_at"] is None
+
+        # Delete
+        deleted = tools._execute_tool(
+            "manage_scheduled_tasks",
+            json.dumps({"action": "delete", "task_id": tid}),
+            caller_user_id="u1",
+        )
+        assert "dihapus" in deleted
+        assert store.list_scheduled_tasks("u1") == []
+    finally:
+        store.close()

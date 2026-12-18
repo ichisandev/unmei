@@ -1,0 +1,76 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  lightpanda:
+    image: lightpanda/browser:latest
+    container_name: unmei-lightpanda
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    # Full command (overriding CMD needs the binary path). advertise-host lets bots
+    # connect using the compose service/container name as the Host header.
+    command: ["/bin/lightpanda", "serve", "--host", "0.0.0.0", "--port", "9222", "--advertise-host", "unmei-lightpanda"]
+    expose:
+      - "9222"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9222 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - homelab-ai
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: unmei-searxng
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - homelab-ai
+
+  unmei-chan:
+    build: .
+    image: unmei-chan-v2
+    container_name: unmei-chan
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    env_file: .env
+    environment:
+      ENABLE_BROWSER: "1"
+      LIGHTPANDA_CDP: ws://unmei-lightpanda:9222
+      SEARXNG_URL: http://unmei-searxng:8080
+    volumes:
+      - unmei-v2-data:/data
+    depends_on:
+      - lightpanda
+      - searxng
+    networks:
+      - homelab-ai
+
+networks:
+  homelab-ai:
+    name: homelab-ai-net
+    driver: bridge
+
+volumes:
+  unmei-v2-data:
+    external: true

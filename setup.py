@@ -1,42 +1,27 @@
-# utils package for projects in services
-# services package for testing
 from setuptools import find_packages, setup
 
 install_requires = [
-    "fastapi>=0.104.1, <1",
-    "apscheduler",
-    "uvicorn[standard]>=0.24.0",
-    "discord",
-    "pandas>=2, <3",
-    # "SQLAlchemy>=2.0.23, <3",
-    ## gen ai
-    "google-genai",
+    "discord.py>=2.3,<3",
+    "httpx>=0.27,<1",
+    "python-dotenv>=1,<2",
     "pillow",
-    "pydantic-ai==0.0.16",
-    "pydantic_core==2.27.2",
-    "tiktoken>=0, <1",  # might need later, token counter
-    ## file reader
-    "python-multipart>=0, <1",  # file upload
-    "instructor>=1, <2",  # also output guardrails
-    "httpx==0.27.2",
+    "ddgs>=9,<10",
+    "trafilatura>=1.6",
+    "youtube-transcript-api>=0.6",
+    "pypdf>=4",
 ]
 
 extras_require = {
-    "dev": [
-        # "mlflow",
-        # "black>=18.6b4,<21",
-        "pytest",
-        "pytest-cov",
-        "httpx",
-        # "pytest-mock>=3.6.1",  # for access to mock fixtures in pytest
-    ],
+    "dev": ["pytest", "pytest-cov"],
+    # Headless-browser fallback for JS-only pages; also run: playwright install chromium
+    "browser": ["playwright>=1.40"],
 }
 
 if __name__ == "__main__":
     setup(
-        name="projct-discord-bot",
-        version="0.1",
-        description="webhook for discord bot",
+        name="unmei-chan",
+        version="2.0",
+        description="Discord companion bot with persistent memory",
         author="Muhammad Nur Ichsan",
         packages=find_packages(),
         install_requires=install_requires,

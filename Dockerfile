@@ -1,25 +1,20 @@
-# Use the official Python base image with Python 3.10
-FROM python:3.10-slim
-
-# Install firefox
-RUN apt-get update                             \
- && apt-get install -y --no-install-recommends \
-    ca-certificates curl firefox-esr           \
- && rm -fr /var/lib/apt/lists/*                \
- && curl -L https://github.com/mozilla/geckodriver/releases/download/v0.30.0/geckodriver-v0.30.0-linux64.tar.gz | tar xz -C /usr/local/bin 
+FROM python:3.12-slim
 
 WORKDIR /app
-
-# Install the Python dependencies
+# libatomic1 is needed by Playwright's Node driver (used even for CDP-only mode).
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
 COPY setup.py ./
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir . 
+RUN pip install --no-cache-dir . playwright
+COPY . .
 
-# Copy the required files
-COPY main.py .env ./
-COPY services ./services
-COPY routers ./routers
-COPY utils ./utils
+# JS-page rendering is delegated to a Lightpanda CDP sidecar (see compose), so no
+# browser is bundled here — only the Playwright client to drive it over CDP.
+ENV ENABLE_BROWSER=1
+ENV LIGHTPANDA_CDP=ws://lightpanda:9222
 
-# Run the main.py script
-CMD ["python3", "main.py"]
+# Memory DB lives here; mount a volume to persist across container restarts.
+ENV MEMORY_DB_PATH=/data/unmei_memory.db
+VOLUME ["/data"]
+
+CMD ["python", "main.py"]

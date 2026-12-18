@@ -2,5 +2,12 @@ venv/
 build/
 .env
 __pycache__/
-project_discord_bot.egg-info/
+*.pyc
+*.egg-info/
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+feedback.json
 .vscode/
+.agents/

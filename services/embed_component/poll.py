@@ -1,45 +1,44 @@
-"""Poll creation from natural language using pydantic-ai structured output."""
+"""Poll creation from recent conversation using the LLM."""
 
-import pydantic
-from pydantic_ai import Agent
+import json
+
 import discord
-import traceback
 
-from ..chatbot import memory
-from utils import config
+from services.chatbot import llm
+from memory import store
 
-
-class PollChoice(pydantic.BaseModel):
-    choice: str
-    choice_emoji: str = pydantic.Field(description="hanya satu karakter emoji")
-
-
-class PollRequest(pydantic.BaseModel):
-    poll_question: str = pydantic.Field(description="buat pertanyaan kurang dari 250 karakter")
-    poll_choice: list[PollChoice] = pydantic.Field(description="minimal 2 pilihan, maksimal 10 pilihan")
-
-
-agent = Agent(
-    model=config.GENAI_MODEL,
-    result_type=PollRequest,
-    system_prompt=config.SYSTEM_INSTRUCTION + "buat poll dari permintaan terakhir",
+POLL_PROMPT = (
+    "Berdasarkan percakapan berikut, buat poll dalam format JSON:\n"
+    '{"poll_question": "pertanyaan (maks 250 karakter)", '
+    '"poll_choice": [{"choice": "pilihan", "choice_emoji": "emoji"}]}\n'
+    "Minimal 2 pilihan, maksimal 10. Respond HANYA dengan JSON, tanpa teks lain."
 )
 
 
-def parse_poll(response):
-    """Convert a PollRequest agent response into a Discord embed."""
-    title = "📊 " + response.data.poll_question
-    description = "\n".join(f"{choice.choice_emoji} {choice.choice}" for choice in response.data.poll_choice)
-    embed = discord.Embed(title=title, description=description, color=discord.Color.blue())
-    return embed
+def parse_poll(data):
+    title = "📊 " + data["poll_question"]
+    description = "\n".join(f"{c['choice_emoji']} {c['choice']}" for c in data["poll_choice"])
+    return discord.Embed(title=title, description=description, color=discord.Color.blue())
 
 
 async def main(message):
-    """Generate a poll from chat history and send it as an embed with emoji reactions."""
-    prompt = memory.get_chat_history(str(message.channel.id))
-    response = await agent.run(prompt)
-    embed = parse_poll(response)
-    poll_message = await message.channel.send(embed=embed)
-    for choice in response.data.poll_choice:
-        await poll_message.add_reaction(choice.choice_emoji)
-    return
+    channel_id = str(message.channel.id)
+    turns = store.recent_messages(channel_id, 20)
+    transcript = "\n".join(f"{t['author'] or 'bot'}: {t['content']}" for t in turns)
+
+    result = llm.chat([
+        {"role": "system", "content": POLL_PROMPT},
+        {"role": "user", "content": f"Percakapan:\n{transcript}"},
+    ])
+    if result is None:
+        await message.channel.send("Maaf, gagal membuat poll 😔")
+        return
+
+    try:
+        data = json.loads(result.strip().removeprefix("```json").removesuffix("```").strip())
+        embed = parse_poll(data)
+        poll_message = await message.channel.send(embed=embed)
+        for choice in data["poll_choice"]:
+            await poll_message.add_reaction(choice["choice_emoji"])
+    except (json.JSONDecodeError, KeyError):
+        await message.channel.send(f"Gagal parse poll: {result[:200]}")
