@@ -250,7 +250,7 @@ _SEARCH_HISTORY_TOOL = {
         "name": "search_history",
         "description": (
             "Cari pesan lama di riwayat chat server/channel ini berdasarkan kata kunci, "
-            "nama pengirim, atau rentang jam terakhir."
+            "nama pengirim, rentang jam terakhir, atau channel tertentu (ID/<#mention>/nama channel)."
         ),
         "parameters": {
             "type": "object",
@@ -258,6 +258,14 @@ _SEARCH_HISTORY_TOOL = {
                 "query": {"type": "string", "description": "Kata kunci yang dicari dalam isi pesan (opsional)."},
                 "author": {"type": "string", "description": "Nama pengguna yang dicari (opsional)."},
                 "hours": {"type": "number", "description": "Batasi pencarian ke N jam terakhir (opsional)."},
+                "channel": {
+                    "type": "string",
+                    "description": "Filter ke channel tertentu: mention (<#123...>), ID channel, atau nama channel (mendukung pencocokan fuzzy). Kosongkan untuk semua channel di server.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maksimal jumlah pesan yang dikembalikan (1-40, default 25).",
+                },
             },
         },
     },
@@ -677,6 +685,7 @@ def _execute_tool(
     pending_actions=None,
     resolve_image_url=None,
     guild_stickers=None,
+    channel_names=None,
     is_admin: bool = False,
 ) -> str:
     """Dispatch one LLM tool call and return its string result."""
@@ -783,7 +792,10 @@ def _execute_tool(
             author=args.get("author"),
             hours=args.get("hours"),
             channel_id=channel_id,
+            target_channel=args.get("channel") or args.get("channel_id"),
+            channel_names=channel_names,
             guild_id=guild_id,
+            limit=args.get("limit") or 25,
         )
 
     if name == "create_poll":
@@ -1159,6 +1171,7 @@ def _generate_with_tools(
     resolve_image_url=None,
     allow_schedule: bool = True,
     guild_stickers=None,
+    channel_names=None,
     is_admin: bool = False,
 ):
     """Run a bounded tool-use loop so the model can call tools before replying.
@@ -1225,6 +1238,7 @@ def _generate_with_tools(
                 pending_actions=local_action_lists[idx] if pending_actions is not None else None,
                 resolve_image_url=resolve_image_url,
                 guild_stickers=guild_stickers,
+                channel_names=channel_names,
                 is_admin=is_admin,
             )
 

@@ -300,3 +300,48 @@ def test_delete_my_message_tool_and_handler():
     n = asyncio.run(cog._delete_own_messages(req_msg, count=2, target="recent"))
     assert n == 2
     assert deleted_ids == [9, 8]  # skipped user message 10
+
+
+def test_search_history_channel_filter_fuzzy_and_labels(tmp_path):
+    from memory import store
+
+    store.init(str(tmp_path / "hist_ch.db"))
+    try:
+        store.store_message("111", "user", "klaim bisma di general", author="bisma", guild_id="g1")
+        store.store_message("222", "user", "diskusi wlan di dev-ops", author="wlan", guild_id="g1")
+        cnames = {"111": "general", "222": "dev-ops"}
+
+        # Server-wide search labels each line with channel name & mention
+        all_out = tools._execute_tool(
+            "search_history",
+            json.dumps({"hours": 24}),
+            guild_id="g1",
+            channel_id="111",
+            channel_names=cnames,
+        )
+        assert "#general (<#111>)" in all_out
+        assert "#dev-ops (<#222>)" in all_out
+
+        # Filter by <#mention>
+        only_111 = tools._execute_tool(
+            "search_history",
+            json.dumps({"hours": 24, "channel": "<#111>"}),
+            guild_id="g1",
+            channel_id="111",
+            channel_names=cnames,
+        )
+        assert "klaim bisma" in only_111
+        assert "diskusi wlan" not in only_111
+
+        # Filter by fuzzy name ("devops" -> "dev-ops")
+        only_222 = tools._execute_tool(
+            "search_history",
+            json.dumps({"hours": 24, "channel": "devops"}),
+            guild_id="g1",
+            channel_id="111",
+            channel_names=cnames,
+        )
+        assert "diskusi wlan" in only_222
+        assert "klaim bisma" not in only_222
+    finally:
+        store.close()

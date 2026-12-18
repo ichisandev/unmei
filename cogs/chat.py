@@ -378,8 +378,28 @@ class ChatCog(commands.Cog):
             )
         extra_context = "\n\n".join(extra_parts) if extra_parts else None
 
+        channel_names: dict[str, str] = {}
         guild_stickers: list[dict] = []
         if message.guild is not None:
+            me = getattr(message.guild, "me", None)
+            for ch in getattr(message.guild, "text_channels", None) or []:
+                if me is not None:
+                    try:
+                        if not ch.permissions_for(me).read_message_history:
+                            continue
+                    except Exception:  # noqa: BLE001
+                        pass
+                channel_names[str(ch.id)] = getattr(ch, "name", str(ch.id))
+            cur_cname = getattr(message.channel, "name", None)
+            if cur_cname:
+                channel_names.setdefault(channel_id, cur_cname)
+            ch_list = ", ".join(f"#{n} (<#{cid}>)" for cid, n in list(channel_names.items())[:40])
+            cur_label = f"#{cur_cname} (<#{channel_id}>)" if cur_cname else f"<#{channel_id}>"
+            ch_note = f"### Konteks channel saat ini\nKamu sedang berada di {cur_label}."
+            if ch_list:
+                ch_note += f"\nChannel teks di server ini: {ch_list}"
+            extra_context = f"{extra_context}\n\n{ch_note}" if extra_context else ch_note
+
             for st in getattr(message.guild, "stickers", None) or []:
                 guild_stickers.append({
                     "id": st.id,
@@ -444,6 +464,7 @@ class ChatCog(commands.Cog):
                     pending_actions=pending_actions,
                     resolve_image_url=resolve_image_url,
                     guild_stickers=guild_stickers,
+                    channel_names=channel_names,
                     is_admin=caller_is_admin,
                 )
         finally:

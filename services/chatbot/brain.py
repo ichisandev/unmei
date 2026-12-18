@@ -287,20 +287,62 @@ def recall_memory_tool(*, person=None, query=None, guild_id=None, caller_user_id
 # Chat history search, catch-up (/tldr), and briefings
 # --------------------------------------------------------------------------- #
 
+def _resolve_target_channel(raw: str | None, channel_names: dict[str, str] | None) -> str | None:
+    """Resolve a Discord channel mention, numeric ID, or fuzzy channel name to a channel_id."""
+    val = (raw or "").strip()
+    if not val:
+        return None
+    m = re.fullmatch(r"<#(\d+)>", val)
+    if m:
+        return m.group(1)
+    if val.isdigit():
+        return val
+    if not channel_names:
+        return None
+
+    def _norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", s.lower().lstrip("#"))
+
+    q_raw = val.lower().lstrip("#")
+    q_norm = _norm(val)
+    if not q_norm:
+        return None
+
+    best_id = None
+    best_score = 0
+    q_tokens = [t for t in re.split(r"[\s_\-#]+", q_raw) if t]
+    for cid, cname in channel_names.items():
+        cn_low = (cname or "").lower()
+        cn_norm = _norm(cname or "")
+        score = 0
+        if q_raw == cn_low or q_norm == cn_norm:
+            score = 100
+        elif q_norm in cn_norm or cn_norm in q_norm:
+            score = 65
+        if q_tokens:
+            score += sum(15 for tok in q_tokens if tok in cn_low)
+        if score > best_score:
+            best_score = score
+            best_id = str(cid)
+    return best_id if best_score > 0 else None
+
+
 def search_history_tool(
     *,
     query: str | None = None,
     author: str | None = None,
     hours: float | None = None,
     channel_id=None,
+    target_channel: str | None = None,
+    channel_names: dict[str, str] | None = None,
     guild_id=None,
-    limit: int = 12,
+    limit: int = 25,
 ) -> str:
     """Search past chat messages scoped strictly to the current channel or server."""
     q = (query or "").strip() or None
     a = (author or "").strip() or None
-    if not q and not a and not hours:
-        return "Berikan setidaknya satu filter: 'query', 'author', atau 'hours'."
+    if not q and not a and not hours and not (target_channel or "").strip():
+        return "Berikan setidaknya satu filter: 'query', 'author', 'hours', atau 'channel'."
     since_ts = None
     if hours is not None:
         try:
@@ -311,25 +353,44 @@ def search_history_tool(
         except (TypeError, ValueError):
             pass
 
+    cap = max(1, min(int(limit or 25), 40))
+
     # In DMs (guild_id is None), strictly lock to this channel_id.
     if guild_id is None:
         rows = store.search_messages(
-            q, channel_id=channel_id, guild_id=None, author=a, since_ts=since_ts, limit=limit
+            q, channel_id=channel_id, guild_id=None, author=a, since_ts=since_ts, limit=cap
         )
     else:
+        resolved_cid = None
+        if (target_channel or "").strip():
+            resolved_cid = _resolve_target_channel(target_channel, channel_names)
+            if resolved_cid is None:
+                avail = (
+                    ", ".join(f"#{n} (<#{cid}>)" for cid, n in list((channel_names or {}).items())[:25])
+                    if channel_names
+                    else "(tidak diketahui)"
+                )
+                return f"Channel '{target_channel}' tidak ditemukan di server ini. Channel tersedia: {avail}"
         rows = store.search_messages(
-            q, guild_id=guild_id, author=a, since_ts=since_ts, limit=limit
+            q, channel_id=resolved_cid, guild_id=guild_id, author=a, since_ts=since_ts, limit=cap
         )
     if not rows:
         return "Tidak ditemukan pesan yang cocok di riwayat chat."
 
     from datetime import datetime, timezone
+    names = channel_names or {}
     lines = []
     for r in reversed(rows):
         ts_str = datetime.fromtimestamp(int(r["ts"]), timezone.utc).strftime("%d %b %H:%M UTC")
         who = r["author"] if r["role"] == "user" and r["author"] else config.BOT_NAME
         snippet = " ".join(str(r["content"]).split())[:220]
-        lines.append(f"[{ts_str}] {who}: {snippet}")
+        if guild_id is not None and r.get("channel_id"):
+            rcid = str(r["channel_id"])
+            cname = names.get(rcid)
+            ch_tag = f"#{cname} (<#{rcid}>) " if cname else f"<#{rcid}> "
+        else:
+            ch_tag = ""
+        lines.append(f"[{ts_str}] {ch_tag}{who}: {snippet}")
     return "\n".join(lines)
 
 
