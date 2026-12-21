@@ -91,6 +91,15 @@ def build_messages(*, channel_id, guild_id, user_id, current_text, extra_context
     """
     system_parts = [resolve_persona(guild_id)]
 
+    overlay = store.get_persona_overlay(channel_id)
+    if overlay:
+        system_parts.append(
+            "### Mode Persona / Roleplay Aktif (channel ini)\n"
+            "Terapkan gaya bicara, karakter, dan arahan berikut secara konsisten di setiap balasan "
+            "hingga pengguna meminta reset, sambil tetap mematuhi aturan inti dan penggunaan tool:\n"
+            f"{overlay}"
+        )
+
     summary = store.get_summary(channel_id)
     if summary:
         system_parts.append(f"### Ringkasan percakapan sebelumnya\n{summary}")

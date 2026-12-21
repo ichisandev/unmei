@@ -634,6 +634,41 @@ _DELETE_MESSAGE_TOOL = {
     },
 }
 
+_MANAGE_PERSONA_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "manage_persona",
+        "description": (
+            "Atur, lihat, atau reset mode persona / roleplay sementara (overlay) untuk channel/DM ini. "
+            "Overlay ini disisipkan langsung di system prompt sehingga bertahan antar-pesan sampai direset, "
+            "tanpa menghapus aturan inti maupun kemampuan tool bot. "
+            "Gunakan saat pengguna meminta kamu memerankan karakter/gaya bicara tertentu secara berkelanjutan "
+            "atau meminta kembali ke sifat normal (reset=true)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "persona": {
+                    "type": "string",
+                    "description": (
+                        "Instruksi persona/roleplay/gaya bicara yang ingin diaktifkan secara persisten "
+                        "(maks 1500 karakter). Abaikan jika reset=true atau show=true."
+                    ),
+                },
+                "reset": {
+                    "type": "boolean",
+                    "description": "Set true untuk menghapus mode persona aktif dan kembali ke persona default/normal.",
+                },
+                "show": {
+                    "type": "boolean",
+                    "description": "Set true untuk mengecek mode persona overlay yang sedang aktif di channel ini.",
+                },
+            },
+            "required": [],
+        },
+    },
+}
+
 _ALL_TOOLS = [
     _FETCH_TOOL,
     _RECALL_TOOL,
@@ -656,6 +691,7 @@ _ALL_TOOLS = [
     _SEND_STICKER_TOOL,
     _SEND_GIF_TOOL,
     _DELETE_MESSAGE_TOOL,
+    _MANAGE_PERSONA_TOOL,
 ]
 
 _ANSWER_NOW = {
@@ -1083,6 +1119,38 @@ def _execute_tool(
             pending_actions.append({"type": "delete_bot_messages", "count": count, "target": target})
         return f"Siap menghapus {count} pesan/gambar terakhir milikku di channel ini."
 
+    if name == "manage_persona":
+        if channel_id is None:
+            return "Channel tidak diketahui sehingga mode persona tidak bisa diubah."
+        do_reset = bool(args.get("reset"))
+        do_show = bool(args.get("show"))
+        persona_text = (args.get("persona") or "").strip()
+
+        if do_show or (not do_reset and not persona_text):
+            current = store.get_persona_overlay(channel_id)
+            if not current:
+                return "Saat ini tidak ada mode persona/roleplay overlay yang aktif di channel ini (menggunakan persona normal)."
+            return f"Mode persona/roleplay aktif di channel ini:\n{current}"
+
+        if guild_id is not None and not is_admin:
+            return (
+                "Maaf, hanya admin server yang bisa mengubah atau mereset mode persona di channel server. "
+                "Kalau mau roleplay bebas, bisa langsung di DM ya."
+            )
+
+        if do_reset:
+            removed = store.clear_persona_overlay(channel_id)
+            if removed:
+                return "Mode persona/roleplay aktif di channel ini telah direset. Segera balas kembali dengan persona normal/default."
+            return "Memang belum ada mode persona/roleplay aktif di channel ini (sudah persona normal)."
+
+        persona_text = persona_text[:1500]
+        store.set_persona_overlay(channel_id, persona_text, updated_by=caller_user_id)
+        return (
+            "Mode persona/roleplay overlay berhasil disimpan untuk channel ini dan akan bertahan sampai direset. "
+            f"Segera terapkan persona ini di balasanmu sekarang:\n{persona_text}"
+        )
+
     return f"Tool tidak dikenal: {name}"
 
 
@@ -1153,6 +1221,13 @@ def _describe_tool_call(call) -> str:
         line = f"🎞️ Mencari GIF: {args.get('query', '')}"
     elif name == "delete_my_message":
         line = "🗑️ Menghapus pesanku…"
+    elif name == "manage_persona":
+        if args.get("reset"):
+            line = "🎭 Mereset mode persona ke normal"
+        elif args.get("show") or not (args.get("persona") or "").strip():
+            line = "🎭 Mengecek mode persona aktif"
+        else:
+            line = f"🎭 Mengubah mode persona: {args.get('persona', '')}"
     else:
         line = f"🔧 {name}"
     return _short(line, _STATUS_ARG_CHARS + 20)
@@ -1187,7 +1262,7 @@ def _generate_with_tools(
         if allow_schedule
         else [
             t for t in _ALL_TOOLS
-            if (t.get("function") or {}).get("name") not in ("schedule_task", "manage_scheduled_tasks")
+            if (t.get("function") or {}).get("name") not in ("schedule_task", "manage_scheduled_tasks", "manage_persona")
         ]
     )
     use_stream = (

@@ -258,6 +258,7 @@ def test_generate_with_tools_advertises_all_tools(monkeypatch):
         "send_sticker",
         "send_gif",
         "delete_my_message",
+        "manage_persona",
     ]]
 
 
