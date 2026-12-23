@@ -171,3 +171,66 @@ def test_inspect_video_tool(tmp_path, monkeypatch):
         assert "diblokir" in bad
     finally:
         store.close()
+
+
+def test_ytdlp_ssrf_and_section_download(monkeypatch):
+    import os
+    import pytest
+
+    # Private IP and flag-like URLs must be rejected before spawning yt-dlp
+    with pytest.raises(ValueError):
+        video.download_video_via_ytdlp("http://127.0.0.1/secret.mp4")
+    with pytest.raises(ValueError):
+        video.download_video_via_ytdlp("--exec=id")
+
+    seen_cmds = []
+
+    def fake_run(cmd, capture_output=True, text=True, timeout=75, check=False):
+        seen_cmds.append(cmd)
+        out_idx = cmd.index("-o") + 1
+        out_path = cmd[out_idx].replace("%(ext)s", "mp4")
+        with open(out_path, "wb") as fh:
+            fh.write(b"FAKE_YTDLP_MP4")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(video.subprocess, "run", fake_run)
+    monkeypatch.setattr(video.urlreader, "_is_public_host", lambda host: host == "www.tiktok.com")
+
+    raw, fname, clipped = video.download_video_via_ytdlp(
+        "https://www.tiktok.com/@u/video/123", start_sec=10, end_sec=25
+    )
+    assert raw == b"FAKE_YTDLP_MP4"
+    assert fname == "clip.mp4"
+    assert clipped is True
+    assert "--download-sections" in seen_cmds[0]
+    assert "*10.0-25.0" in seen_cmds[0]
+    assert seen_cmds[0][-2:] == ["--", "https://www.tiktok.com/@u/video/123"]
+
+
+def test_analyze_video_url_uses_ytdlp_and_caches(monkeypatch):
+    video.clear_cache()
+    dl_calls = {"n": 0}
+    monkeypatch.setattr(video.urlreader, "_is_public_host", lambda host: host == "www.instagram.com")
+
+    def fake_ytdlp(url, *, start_sec=None, end_sec=None, max_bytes=None):
+        dl_calls["n"] += 1
+        return b"REEL_BYTES", "clip.mp4", False
+
+    def fake_analyze(raw, **kwargs):
+        ckey = (kwargs["cache_key"], None, None)
+        video._cache_put(ckey, {
+            "meta": {"duration": 10.0, "width": 720, "height": 1280, "has_audio": False},
+            "storyboard": b"JPG",
+            "timestamps": [1.0],
+            "transcript": None,
+            "truncated_note": "",
+        })
+        return f"analyzed:{kwargs.get('question')}"
+
+    monkeypatch.setattr(video, "download_video_via_ytdlp", fake_ytdlp)
+    monkeypatch.setattr(video, "analyze_video", fake_analyze)
+
+    r1 = video.analyze_video_url("https://www.instagram.com/reel/abc/", question="q1")
+    r2 = video.analyze_video_url("https://www.instagram.com/reel/abc/", question="q2")
+    assert r1 == "analyzed:q1" and r2 == "analyzed:q2"
+    assert dl_calls["n"] == 1

@@ -73,15 +73,17 @@ def classify_attachment(filename: str, content_type: str | None = None) -> str:
 
 def transcribe_audio(audio_bytes: bytes, filename: str = "voice.ogg") -> str | None:
     """Transcribe an audio clip via an OpenAI-compatible ``/audio/transcriptions`` endpoint."""
-    base_url = os.environ.get(
-        "AUDIO_BASE_URL",
-        os.environ.get("LLM_BASE_URL", "http://localhost:11434/v1"),
+    base_url = (
+        os.environ.get("AUDIO_BASE_URL")
+        or os.environ.get("LLM_BASE_URL")
+        or "http://localhost:11434/v1"
     ).rstrip("/")
-    api_key = os.environ.get(
-        "AUDIO_API_KEY",
-        os.environ.get("LLM_API_KEY", "ollama"),
+    api_key = (
+        os.environ.get("AUDIO_API_KEY")
+        or os.environ.get("LLM_API_KEY")
+        or "ollama"
     )
-    model = os.environ.get("AUDIO_MODEL", "whisper-1")
+    model = os.environ.get("AUDIO_MODEL") or "whisper-1"
     try:
         poster = _get_client().post if httpx.post is _ORIGINAL_HTTPX_POST else httpx.post
         resp = poster(

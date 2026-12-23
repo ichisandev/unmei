@@ -397,7 +397,8 @@ class ChatCog(commands.Cog):
             extra_parts.append(
                 "### Link dari pengguna\nPengguna menyertakan link: "
                 + ", ".join(urls)
-                + ". Gunakan tool fetch_url untuk membaca isinya lebih dulu, lalu tanggapi berdasarkan isinya."
+                + ". Gunakan fetch_url untuk artikel/halaman web, analyze_youtube untuk transkrip YouTube panjang, "
+                "atau inspect_video(url=...) untuk link video (TikTok, Instagram Reels, X/Twitter, Reddit, atau pertanyaan visual YouTube)."
             )
         extra_context = "\n\n".join(extra_parts) if extra_parts else None
 

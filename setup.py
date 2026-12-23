@@ -8,6 +8,7 @@ install_requires = [
     "ddgs>=9,<10",
     "trafilatura>=1.6",
     "youtube-transcript-api>=0.6",
+    "yt-dlp",
     "pypdf>=4",
 ]
 

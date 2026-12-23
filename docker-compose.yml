@@ -46,6 +46,30 @@ services:
     networks:
       - homelab-ai
 
+  whisper:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    container_name: unmei-whisper
+    restart: unless-stopped
+    mem_limit: 1536m
+    logging: *default-logging
+    environment:
+      WHISPER__INFERENCE_DEVICE: cpu
+      WHISPER__COMPUTE_TYPE: int8
+      STT_MODEL_TTL: "300"
+      PRELOAD_MODELS: '["Systran/faster-whisper-base"]'
+    volumes:
+      - whisper-cache:/home/ubuntu/.cache/huggingface
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\" || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    networks:
+      - homelab-ai
+
   unmei-chan:
     build: .
     image: unmei-chan-v2
@@ -58,11 +82,15 @@ services:
       ENABLE_BROWSER: "1"
       LIGHTPANDA_CDP: ws://unmei-lightpanda:9222
       SEARXNG_URL: http://unmei-searxng:8080
+      AUDIO_BASE_URL: ${AUDIO_BASE_URL:-http://unmei-whisper:8000/v1}
+      AUDIO_API_KEY: ${AUDIO_API_KEY:-local}
+      AUDIO_MODEL: ${AUDIO_MODEL:-Systran/faster-whisper-base}
     volumes:
       - unmei-v2-data:/data
     depends_on:
       - lightpanda
       - searxng
+      - whisper
     networks:
       - homelab-ai
 
@@ -74,3 +102,4 @@ networks:
 volumes:
   unmei-v2-data:
     external: true
+  whisper-cache:

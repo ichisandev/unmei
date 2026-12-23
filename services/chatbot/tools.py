@@ -28,7 +28,7 @@ _SLOW_TOOL_TIMEOUTS = {
     "generate_image": 120.0,
     "deep_research": 60.0,
     "analyze_youtube": 60.0,
-    "inspect_video": 90.0,
+    "inspect_video": 120.0,
 }
 _MAX_TOOL_RESULT_CHARS = int(os.environ.get("MAX_TOOL_RESULT_CHARS", "8000"))
 
@@ -410,10 +410,10 @@ _INSPECT_VIDEO_TOOL = {
     "function": {
         "name": "inspect_video",
         "description": (
-            "Lihat dan analisis video yang dikirim sebelumnya di channel/server ini "
-            "(atau dari URL lampiran pada pesan yang dibalas) menggunakan frame storyboard + "
-            "transkrip audio. Mendukung zoom ke rentang waktu tertentu (start_sec / end_sec) "
-            "untuk melihat detail momen tertentu lebih jelas."
+            "Lihat dan analisis video yang dikirim sebelumnya di channel/server ini ATAU dari link video "
+            "(TikTok, Instagram Reels, X/Twitter, Reddit, YouTube untuk pertanyaan visual, atau URL file video) "
+            "menggunakan frame storyboard + transkrip audio. Mendukung zoom ke rentang waktu tertentu "
+            "(start_sec / end_sec) untuk melihat detail momen tertentu lebih jelas."
         ),
         "parameters": {
             "type": "object",
@@ -448,7 +448,7 @@ _INSPECT_VIDEO_TOOL = {
                 },
                 "url": {
                     "type": "string",
-                    "description": "URL lampiran video langsung jika tersedia dari pesan yang dibalas (opsional).",
+                    "description": "URL video langsung atau link TikTok/Instagram Reels/X/Reddit/YouTube (opsional).",
                 },
             },
             "required": ["question"],
@@ -1017,57 +1017,62 @@ def _execute_tool(
         fname = "video.mp4"
 
         if direct_url:
-            parsed = urlparse(direct_url)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname or not urlreader._is_public_host(parsed.hostname):
-                return "URL video tidak valid atau diblokir demi keamanan."
-            vid_url = direct_url
-            fname = os.path.basename(parsed.path) or "video.mp4"
-        else:
-            raw_id = args.get("video_id")
-            if raw_id is not None and not isinstance(raw_id, bool):
-                try:
-                    vid = int(raw_id)
-                except (TypeError, ValueError):
-                    return "video_id harus berupa angka."
-                if guild_id is None:
-                    rec = store.get_video(vid, channel_id=channel_id, guild_id=None)
-                else:
-                    rec = store.get_video(vid, guild_id=guild_id)
-            else:
-                try:
-                    offset = max(0, int(args.get("offset") or 0))
-                except (TypeError, ValueError):
-                    offset = 0
-                author_f = (args.get("author") or "").strip() or None
-                query_f = (args.get("query") or "").strip() or None
-                if guild_id is None:
-                    rows = store.recent_videos(
-                        channel_id, guild_id=None, author=author_f, query=query_f, limit=offset + 5
-                    )
-                else:
-                    rows = store.recent_videos(
-                        channel_id, guild_id=guild_id, author=author_f, query=query_f, limit=offset + 5
-                    )
-                    if not rows:
-                        rows = store.recent_videos(
-                            None, guild_id=guild_id, author=author_f, query=query_f, limit=offset + 5
-                        )
-                if offset < len(rows):
-                    rec = rows[offset]
+            try:
+                return video.analyze_video_url(
+                    direct_url,
+                    question=question,
+                    start_sec=start_sec,
+                    end_sec=end_sec,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("inspect_video url failed: %s", exc)
+                return f"Gagal menganalisis video: {exc}"
 
-            if rec is None:
-                return "Tidak ditemukan video sebelumnya yang cocok di percakapan ini."
-            vid_url = rec["url"]
-            fname = rec.get("filename") or "video.mp4"
-            if resolve_image_url is not None and rec.get("message_id"):
-                try:
-                    fresh = resolve_image_url(
-                        rec["channel_id"], rec["message_id"], rec.get("filename"), vid_url
+        raw_id = args.get("video_id")
+        if raw_id is not None and not isinstance(raw_id, bool):
+            try:
+                vid = int(raw_id)
+            except (TypeError, ValueError):
+                return "video_id harus berupa angka."
+            if guild_id is None:
+                rec = store.get_video(vid, channel_id=channel_id, guild_id=None)
+            else:
+                rec = store.get_video(vid, guild_id=guild_id)
+        else:
+            try:
+                offset = max(0, int(args.get("offset") or 0))
+            except (TypeError, ValueError):
+                offset = 0
+            author_f = (args.get("author") or "").strip() or None
+            query_f = (args.get("query") or "").strip() or None
+            if guild_id is None:
+                rows = store.recent_videos(
+                    channel_id, guild_id=None, author=author_f, query=query_f, limit=offset + 5
+                )
+            else:
+                rows = store.recent_videos(
+                    channel_id, guild_id=guild_id, author=author_f, query=query_f, limit=offset + 5
+                )
+                if not rows:
+                    rows = store.recent_videos(
+                        None, guild_id=guild_id, author=author_f, query=query_f, limit=offset + 5
                     )
-                    if fresh:
-                        vid_url = fresh
-                except Exception as exc:  # noqa: BLE001
-                    logger.info("resolve_image_url fallback for video #%s: %s", rec["id"], exc)
+            if offset < len(rows):
+                rec = rows[offset]
+
+        if rec is None:
+            return "Tidak ditemukan video sebelumnya yang cocok di percakapan ini."
+        vid_url = rec["url"]
+        fname = rec.get("filename") or "video.mp4"
+        if resolve_image_url is not None and rec.get("message_id"):
+            try:
+                fresh = resolve_image_url(
+                    rec["channel_id"], rec["message_id"], rec.get("filename"), vid_url
+                )
+                if fresh:
+                    vid_url = fresh
+            except Exception as exc:  # noqa: BLE001
+                logger.info("resolve_image_url fallback for video #%s: %s", rec["id"], exc)
 
         try:
             raw_bytes = video.download_video_url(vid_url)
@@ -1077,18 +1082,16 @@ def _execute_tool(
                 filename=fname,
                 start_sec=start_sec,
                 end_sec=end_sec,
-                cache_key=f"vid-{rec['id']}" if rec is not None else None,
+                cache_key=f"vid-{rec['id']}",
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning("inspect_video failed: %s", exc)
             return f"Gagal menganalisis video: {exc}"
 
-        if rec is not None:
-            if not rec.get("description") and analysis:
-                store.update_video_description(rec["id"], analysis[:1500])
-            who = rec.get("author") or "Pengguna"
-            return f"[Video #{rec['id']} dari {who} ({fname})]\n{analysis}"
-        return analysis
+        if not rec.get("description") and analysis:
+            store.update_video_description(rec["id"], analysis[:1500])
+        who = rec.get("author") or "Pengguna"
+        return f"[Video #{rec['id']} dari {who} ({fname})]\n{analysis}"
 
     if name == "analyze_youtube":
         return power_tools.analyze_youtube(
