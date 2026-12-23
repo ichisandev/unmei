@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 # libatomic1 is needed by Playwright's Node driver (used even for CDP-only mode).
-RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 COPY setup.py ./
 RUN pip install --no-cache-dir . playwright

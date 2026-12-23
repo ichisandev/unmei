@@ -25,7 +25,7 @@ from discord.ext import commands
 
 from utils import config, metrics
 from utils.logger import logger
-from services.chatbot import brain, chatbot, llm, media, regex, tools, urlreader, utilities, websearch
+from services.chatbot import brain, chatbot, llm, media, regex, tools, urlreader, utilities, video, websearch
 from services.chatbot.tools import (  # noqa: F401 - re-exported for backwards compatibility
     _ALL_TOOLS,
     _ANSWER_NOW,
@@ -215,14 +215,22 @@ async def _extract_reply_context(message) -> str | None:
 
     content = (getattr(resolved, "content", None) or "").strip()
     attachments = getattr(resolved, "attachments", None) or []
-    att_urls = [att.url for att in attachments if getattr(att, "url", None)]
+    att_labels = []
+    for att in attachments:
+        url = getattr(att, "url", None)
+        if not url:
+            continue
+        kind = media.classify_attachment(getattr(att, "filename", ""), getattr(att, "content_type", None))
+        if kind == "video":
+            att_labels.append(f"[Video attachment: {url} — gunakan tool inspect_video]")
+        else:
+            att_labels.append(f"[Attachment: {url}]")
 
-    if not content and not att_urls:
+    if not content and not att_labels:
         return None
 
     parts = [content] if content else []
-    if att_urls:
-        parts.append(f"[Attachment: {', '.join(att_urls)}]")
+    parts.extend(att_labels)
     body = "\n".join(parts)
     return f"### Pesan yang dibalas pengguna\n{author}: {body}"
 
@@ -253,12 +261,14 @@ class ChatCog(commands.Cog):
         author_name = str(message.author).split("#")[0]
 
         recorded_image_ids: list[tuple[object, int]] = []
+        recorded_video_ids: list[tuple[object, int]] = []
         if message.attachments:
-            img_tags = []
+            media_tags = []
             for att in message.attachments:
                 fname = getattr(att, "filename", "") or "attachment"
                 ctype = getattr(att, "content_type", None)
-                if media.classify_attachment(fname, ctype) == "image" and getattr(att, "url", None):
+                kind = media.classify_attachment(fname, ctype)
+                if kind == "image" and getattr(att, "url", None):
                     iid = store.store_image(
                         channel_id,
                         att.url,
@@ -270,9 +280,22 @@ class ChatCog(commands.Cog):
                         caption=user_message.strip() or None,
                     )
                     recorded_image_ids.append((att, iid))
-                    img_tags.append(f"[gambar #{iid}: {fname}]")
-            if img_tags:
-                user_message = (user_message + " " + " ".join(img_tags)).strip()
+                    media_tags.append(f"[gambar #{iid}: {fname}]")
+                elif kind == "video" and getattr(att, "url", None):
+                    vid = store.store_video(
+                        channel_id,
+                        att.url,
+                        guild_id=guild_id,
+                        message_id=str(getattr(message, "id", "")) or None,
+                        user_id=str(message.author.id),
+                        author=author_name,
+                        filename=fname,
+                        caption=user_message.strip() or None,
+                    )
+                    recorded_video_ids.append((att, vid))
+                    media_tags.append(f"[video #{vid}: {fname}]")
+            if media_tags:
+                user_message = (user_message + " " + " ".join(media_tags)).strip()
             else:
                 user_message += " *mengirim attachment*"
 
@@ -316,7 +339,7 @@ class ChatCog(commands.Cog):
 
         try:
             if message.attachments:
-                await self._handle_attachments(message, recorded_image_ids)
+                await self._handle_attachments(message, recorded_image_ids, recorded_video_ids)
             else:
                 await self._handle_chat(message)
         except Exception:  # noqa: BLE001
@@ -575,12 +598,19 @@ class ChatCog(commands.Cog):
 
     # ---- attachments (multi-attachment + direct vision) ----------------- #
 
-    async def _handle_attachments(self, message, recorded_image_ids: list[tuple[object, int]]):
+    async def _handle_attachments(
+        self,
+        message,
+        recorded_image_ids: list[tuple[object, int]],
+        recorded_video_ids: list[tuple[object, int]] | None = None,
+    ):
         """Process all supported attachments (up to ``_MAX_ATTACHMENTS``) on a message."""
         attachments = list(message.attachments)[:_MAX_ATTACHMENTS]
         id_by_att = {id(att): iid for att, iid in recorded_image_ids}
+        vid_by_att = {id(att): vid for att, vid in (recorded_video_ids or [])}
 
         images = []
+        videos = []
         audios = []
         docs = []
         for att in attachments:
@@ -589,6 +619,8 @@ class ChatCog(commands.Cog):
             )
             if kind == "image":
                 images.append(att)
+            elif kind == "video":
+                videos.append(att)
             elif kind == "audio":
                 audios.append(att)
             elif kind == "document":
@@ -598,7 +630,7 @@ class ChatCog(commands.Cog):
             await generate_bounding_box.send_bounding_box(message)
             return
 
-        if not images and not audios and not docs:
+        if not images and not videos and not audios and not docs:
             await self._handle_chat(message)
             return
 
@@ -637,6 +669,35 @@ class ChatCog(commands.Cog):
                             image_descs.append(f"[Gambar {idx}: {fname}]\n{desc}")
                         else:
                             image_descs.append(desc)
+
+        for att in videos[:2]:
+            fname = getattr(att, "filename", "video.mp4")
+            att_size = getattr(att, "size", None)
+            max_b = video._max_video_bytes()
+            if isinstance(att_size, int) and att_size > max_b:
+                extra_blocks.append(
+                    f"### Video dari pengguna ({fname})\n"
+                    f"Ukuran file ({att_size / (1024 * 1024):.1f} MB) melebihi batas {max_b // (1024 * 1024)} MB."
+                )
+                continue
+            try:
+                async with message.channel.typing():
+                    raw = await att.read()
+                    vid = vid_by_att.get(id(att))
+                    analysis = await asyncio.to_thread(
+                        video.analyze_video,
+                        raw,
+                        question=str(message.content) or None,
+                        filename=fname,
+                        cache_key=f"vid-{vid}" if vid is not None else None,
+                    )
+                if vid is not None and analysis:
+                    store.update_video_description(vid, analysis[:1500])
+                extra_blocks.append(f"### Analisis video yang dikirim pengguna ({fname})\n{analysis}")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Failed analyzing Discord video %s: %s", fname, exc)
+                await message.channel.send(f"Gagal menganalisis video: {exc}")
+                return
 
         for att in audios:
             try:

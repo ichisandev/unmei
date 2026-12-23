@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from utils import config, metrics
 from utils.logger import logger
-from services.chatbot import brain, chatbot, llm, power_tools, scheduler, urlreader, utilities, websearch
+from services.chatbot import brain, chatbot, llm, power_tools, scheduler, urlreader, utilities, video, websearch
 from services.embed_component import generate_image
 from memory import store
 
@@ -28,6 +28,7 @@ _SLOW_TOOL_TIMEOUTS = {
     "generate_image": 120.0,
     "deep_research": 60.0,
     "analyze_youtube": 60.0,
+    "inspect_video": 90.0,
 }
 _MAX_TOOL_RESULT_CHARS = int(os.environ.get("MAX_TOOL_RESULT_CHARS", "8000"))
 
@@ -404,6 +405,57 @@ _INSPECT_IMAGE_TOOL = {
     },
 }
 
+_INSPECT_VIDEO_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "inspect_video",
+        "description": (
+            "Lihat dan analisis video yang dikirim sebelumnya di channel/server ini "
+            "(atau dari URL lampiran pada pesan yang dibalas) menggunakan frame storyboard + "
+            "transkrip audio. Mendukung zoom ke rentang waktu tertentu (start_sec / end_sec) "
+            "untuk melihat detail momen tertentu lebih jelas."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "question": {
+                    "type": "string",
+                    "description": "Apa yang ingin dilihat atau ditanyakan tentang video tersebut.",
+                },
+                "video_id": {
+                    "type": "integer",
+                    "description": "ID video spesifik jika diketahui (mis. dari '[video #5]' di riwayat).",
+                },
+                "author": {
+                    "type": "string",
+                    "description": "Filter berdasarkan nama pengirim video (opsional).",
+                },
+                "query": {
+                    "type": "string",
+                    "description": "Kata kunci dari caption, nama file, atau deskripsi video (opsional).",
+                },
+                "offset": {
+                    "type": "integer",
+                    "description": "0 = video terbaru yang cocok (default), 1 = sebelumnya lagi, dst.",
+                },
+                "start_sec": {
+                    "type": "number",
+                    "description": "Opsional: detik mulai untuk zoom ke segmen video tertentu (mis. 30).",
+                },
+                "end_sec": {
+                    "type": "number",
+                    "description": "Opsional: detik akhir untuk zoom ke segmen video tertentu (mis. 60).",
+                },
+                "url": {
+                    "type": "string",
+                    "description": "URL lampiran video langsung jika tersedia dari pesan yang dibalas (opsional).",
+                },
+            },
+            "required": ["question"],
+        },
+    },
+}
+
 _ANALYZE_YOUTUBE_TOOL = {
     "type": "function",
     "function": {
@@ -682,6 +734,7 @@ _ALL_TOOLS = [
     _CONVERT_UNITS_TOOL,
     _WORLD_CLOCK_TOOL,
     _INSPECT_IMAGE_TOOL,
+    _INSPECT_VIDEO_TOOL,
     _ANALYZE_YOUTUBE_TOOL,
     _DEEP_RESEARCH_TOOL,
     _PYTHON_SANDBOX_TOOL,
@@ -945,6 +998,98 @@ def _execute_tool(
             return f"[Gambar #{rec['id']} dari {who} ({fname})]\n{desc}"
         return desc
 
+    if name == "inspect_video":
+        question = (args.get("question") or "").strip() or "Jelaskan apa yang terjadi di video ini."
+        direct_url = (args.get("url") or "").strip()
+        start_sec = args.get("start_sec")
+        end_sec = args.get("end_sec")
+        try:
+            start_sec = float(start_sec) if start_sec is not None else None
+        except (TypeError, ValueError):
+            start_sec = None
+        try:
+            end_sec = float(end_sec) if end_sec is not None else None
+        except (TypeError, ValueError):
+            end_sec = None
+
+        rec = None
+        vid_url = None
+        fname = "video.mp4"
+
+        if direct_url:
+            parsed = urlparse(direct_url)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname or not urlreader._is_public_host(parsed.hostname):
+                return "URL video tidak valid atau diblokir demi keamanan."
+            vid_url = direct_url
+            fname = os.path.basename(parsed.path) or "video.mp4"
+        else:
+            raw_id = args.get("video_id")
+            if raw_id is not None and not isinstance(raw_id, bool):
+                try:
+                    vid = int(raw_id)
+                except (TypeError, ValueError):
+                    return "video_id harus berupa angka."
+                if guild_id is None:
+                    rec = store.get_video(vid, channel_id=channel_id, guild_id=None)
+                else:
+                    rec = store.get_video(vid, guild_id=guild_id)
+            else:
+                try:
+                    offset = max(0, int(args.get("offset") or 0))
+                except (TypeError, ValueError):
+                    offset = 0
+                author_f = (args.get("author") or "").strip() or None
+                query_f = (args.get("query") or "").strip() or None
+                if guild_id is None:
+                    rows = store.recent_videos(
+                        channel_id, guild_id=None, author=author_f, query=query_f, limit=offset + 5
+                    )
+                else:
+                    rows = store.recent_videos(
+                        channel_id, guild_id=guild_id, author=author_f, query=query_f, limit=offset + 5
+                    )
+                    if not rows:
+                        rows = store.recent_videos(
+                            None, guild_id=guild_id, author=author_f, query=query_f, limit=offset + 5
+                        )
+                if offset < len(rows):
+                    rec = rows[offset]
+
+            if rec is None:
+                return "Tidak ditemukan video sebelumnya yang cocok di percakapan ini."
+            vid_url = rec["url"]
+            fname = rec.get("filename") or "video.mp4"
+            if resolve_image_url is not None and rec.get("message_id"):
+                try:
+                    fresh = resolve_image_url(
+                        rec["channel_id"], rec["message_id"], rec.get("filename"), vid_url
+                    )
+                    if fresh:
+                        vid_url = fresh
+                except Exception as exc:  # noqa: BLE001
+                    logger.info("resolve_image_url fallback for video #%s: %s", rec["id"], exc)
+
+        try:
+            raw_bytes = video.download_video_url(vid_url)
+            analysis = video.analyze_video(
+                raw_bytes,
+                question=question,
+                filename=fname,
+                start_sec=start_sec,
+                end_sec=end_sec,
+                cache_key=f"vid-{rec['id']}" if rec is not None else None,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("inspect_video failed: %s", exc)
+            return f"Gagal menganalisis video: {exc}"
+
+        if rec is not None:
+            if not rec.get("description") and analysis:
+                store.update_video_description(rec["id"], analysis[:1500])
+            who = rec.get("author") or "Pengguna"
+            return f"[Video #{rec['id']} dari {who} ({fname})]\n{analysis}"
+        return analysis
+
     if name == "analyze_youtube":
         return power_tools.analyze_youtube(
             args.get("url", ""),
@@ -1200,6 +1345,10 @@ def _describe_tool_call(call) -> str:
     elif name == "inspect_image":
         iid = args.get("image_id")
         prefix = f"🖼️ Melihat gambar #{iid}: " if iid is not None else "🖼️ Melihat gambar: "
+        line = prefix + str(args.get("question", ""))
+    elif name == "inspect_video":
+        vid = args.get("video_id")
+        prefix = f"🎬 Melihat video #{vid}: " if vid is not None else "🎬 Melihat video: "
         line = prefix + str(args.get("question", ""))
     elif name == "analyze_youtube":
         target = args.get("question") or args.get("url", "")

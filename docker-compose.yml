@@ -51,7 +51,7 @@ services:
     image: unmei-chan-v2
     container_name: unmei-chan
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 768m
     logging: *default-logging
     env_file: .env
     environment:

@@ -249,6 +249,7 @@ def test_generate_with_tools_advertises_all_tools(monkeypatch):
         "convert_units",
         "world_clock",
         "inspect_image",
+        "inspect_video",
         "analyze_youtube",
         "deep_research",
         "run_python_sandbox",
