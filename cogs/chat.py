@@ -160,15 +160,23 @@ def should_engage(
     is_reply_to_bot: bool = False,
     channel_mode: str = "normal",
     nicknames=None,
+    triggers=None,
 ) -> bool:
     """Pure trigger decision: decide whether the bot should reply to a message."""
     if channel_mode == "muted":
         return False
     if channel_mode == "active":
         return True
-    if is_dm or is_mentioned or is_reply_to_bot:
+    if is_dm:
         return True
-    return bool(re.search(regex.get_regex(nicknames), (content or "").lower()))
+    active = store.DEFAULT_CHANNEL_TRIGGERS if triggers is None else {str(t).lower() for t in triggers}
+    if "mention" in active and is_mentioned:
+        return True
+    if "reply" in active and is_reply_to_bot:
+        return True
+    if "regex" in active and re.search(regex.get_regex(nicknames), (content or "").lower()):
+        return True
+    return False
 
 
 def _status_text(lines) -> str:
@@ -310,10 +318,17 @@ class ChatCog(commands.Cog):
         # Engage on DM, @mention, reply-to-bot, custom nickname, or 'active' channel mode
         # (unless channel is 'muted').
         channel_mode = store.get_channel_mode(channel_id)
+        channel_triggers = store.get_channel_triggers(channel_id)
         nicknames = store.get_nicknames(guild_id) if guild_id else None
         is_dm = message.guild is None
-        is_mentioned = bool(self.bot.user and self.bot.user in getattr(message, "mentions", ()))
         is_reply_to_bot = await self._is_reply_to_bot(message)
+        bot_id = getattr(self.bot.user, "id", None)
+        raw_content = str(message.content)
+        explicit_mention = bool(
+            bot_id and (f"<@{bot_id}>" in raw_content or f"<@!{bot_id}>" in raw_content)
+        )
+        in_mentions = bool(self.bot.user and self.bot.user in getattr(message, "mentions", ()))
+        is_mentioned = explicit_mention or (in_mentions and not is_reply_to_bot)
 
         if not should_engage(
             user_message,
@@ -322,6 +337,7 @@ class ChatCog(commands.Cog):
             is_reply_to_bot=is_reply_to_bot,
             channel_mode=channel_mode,
             nicknames=nicknames,
+            triggers=channel_triggers,
         ):
             # Passive background compaction + optional gated fact extraction.
             if channel_mode != "muted":

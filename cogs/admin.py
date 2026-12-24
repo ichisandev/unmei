@@ -133,10 +133,40 @@ class AdminCog(commands.Cog):
             f"Mode channel ini diubah ke **{mode.value}** ✅", ephemeral=True
         )
 
-    @channel.command(name="status", description="Lihat mode respons yang aktif di channel ini.")
+    @channel.command(name="triggers", description="Pilih cara memanggil bot di channel ini (admin).")
+    @app_commands.choices(triggers=[
+        app_commands.Choice(name="all (mention + reply + regex)", value="mention,reply,regex"),
+        app_commands.Choice(name="mention + reply (tanpa regex nama)", value="mention,reply"),
+        app_commands.Choice(name="mention only (@mention saja)", value="mention"),
+        app_commands.Choice(name="reply only (balas pesan bot saja)", value="reply"),
+        app_commands.Choice(name="regex only (panggilan nama saja)", value="regex"),
+        app_commands.Choice(name="regex + reply (tanpa @mention)", value="regex,reply"),
+        app_commands.Choice(name="regex + mention (tanpa reply)", value="regex,mention"),
+    ])
+    async def channel_triggers(self, interaction: discord.Interaction, triggers: app_commands.Choice[str]):
+        if not _is_privileged(interaction):
+            await interaction.response.send_message(
+                "Perintah ini hanya untuk admin server 🔒", ephemeral=True
+            )
+            return
+        selected = [t.strip() for t in triggers.value.split(",") if t.strip()]
+        saved = store.set_channel_triggers(
+            str(interaction.channel_id), selected, updated_by=interaction.user.id
+        )
+        await interaction.response.send_message(
+            f"Pemicu panggilan channel ini diubah ke: {', '.join(f'`{t}`' for t in saved)} ✅",
+            ephemeral=True,
+        )
+
+    @channel.command(name="status", description="Lihat mode respons & pemicu yang aktif di channel ini.")
     async def channel_status(self, interaction: discord.Interaction):
         mode = store.get_channel_mode(str(interaction.channel_id))
-        await interaction.response.send_message(f"Mode channel saat ini: **{mode}**", ephemeral=True)
+        trigs = sorted(store.get_channel_triggers(str(interaction.channel_id)))
+        await interaction.response.send_message(
+            f"Mode channel saat ini: **{mode}**\n"
+            f"Pemicu panggilan aktif: {', '.join(f'`{t}`' for t in trigs)}",
+            ephemeral=True,
+        )
 
     # ---- /nickname ------------------------------------------------------ #
 

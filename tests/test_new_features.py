@@ -61,6 +61,47 @@ def test_regex_custom_nicknames():
     assert re.search(pat, "halo bestie apa kabar")
     assert not re.search(pat, "halo mei apa kabar")
 
+    # Word-boundary regressions: prefixes/substrings and @mentions must NOT match regex
+    pat_fi = regex.get_regex(["safi", "fi", "mei-chan", "mei"])
+    for bad in ("fitur baru", "film bagus", "wifi rumah", "meja belajar", "@fi", "@safi", "@fitur", "user@fi.com"):
+        assert not re.search(pat_fi, bad), f"Unexpected match on {bad!r}"
+    for good in ("fi", "fi?", "fi, tolong dong", "halo fi!", "(mei)", "mei-chan bantu"):
+        assert re.search(pat_fi, good), f"Expected match on {good!r}"
+
+
+def test_channel_triggers_setting_and_should_engage(tmp_db):
+    assert store.get_channel_triggers("ch1") == {"mention", "reply", "regex"}
+
+    # Changing triggers preserves existing mode
+    store.set_channel_mode("ch1", "normal")
+    saved = store.set_channel_triggers("ch1", ["mention", "reply"], updated_by="admin1")
+    assert saved == ["mention", "reply"]
+    assert store.get_channel_triggers("ch1") == {"mention", "reply"}
+    assert store.get_channel_mode("ch1") == "normal"
+
+    # With only mention+reply: regex name call is ignored, mention & reply still work
+    tr = store.get_channel_triggers("ch1")
+    assert chat.should_engage("hai mei", triggers=tr) is False
+    assert chat.should_engage("halo", is_mentioned=True, triggers=tr) is True
+    assert chat.should_engage("halo", is_reply_to_bot=True, triggers=tr) is True
+
+    # Mention only: reply & regex ignored
+    assert chat.should_engage("hai mei", is_reply_to_bot=True, triggers={"mention"}) is False
+    assert chat.should_engage("halo", is_mentioned=True, triggers={"mention"}) is True
+
+    # DM always responds unless muted
+    assert chat.should_engage("halo biasa", is_dm=True, triggers={"mention"}) is True
+
+    # Invalid / empty trigger lists fail cleanly
+    with pytest.raises(ValueError):
+        store.set_channel_triggers("ch1", ["bogus"])
+    with pytest.raises(ValueError):
+        store.set_channel_triggers("ch1", [])
+
+    # Reset restores all 3
+    assert store.clear_channel_triggers("ch1") is True
+    assert store.get_channel_triggers("ch1") == {"mention", "reply", "regex"}
+
 
 # --------------------------------------------------------------------------- #
 # Catch-up (/tldr) & chat history search
