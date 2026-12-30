@@ -11,3 +11,10 @@ __pycache__/
 feedback.json
 .vscode/
 .agents/
+
+# Local runtime data / build artifacts
+database.json
+memory/*.json
+*.egg-info/
+.env.*
+!.env.example

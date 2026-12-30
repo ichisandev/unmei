@@ -1,7 +1,0 @@
-README.md
-setup.py
-projct_discord_bot.egg-info/PKG-INFO
-projct_discord_bot.egg-info/SOURCES.txt
-projct_discord_bot.egg-info/dependency_links.txt
-projct_discord_bot.egg-info/requires.txt
-projct_discord_bot.egg-info/top_level.txt
