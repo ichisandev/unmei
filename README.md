@@ -1,19 +1,12 @@
-# unmei-chan 🎀 (v2 — persistent memory)
+# unmei-chan
 
-A Discord companion bot powered by an OpenAI-compatible LLM. Unlike v1 (which
-kept chat history in RAM and forgot everything on restart), **v2 remembers**:
+A Discord companion bot for an OpenAI-compatible LLM (OpenRouter by default) with persistent memory in SQLite.
 
-- **Personality** — a persona that survives restarts and is customizable per
-  server by admins via the `/persona` slash command.
-- **Conversation** — full episodic history in SQLite, plus a rolling recursive
-  summary so long-running channels stay in context without blowing the token
-  budget. Old raw turns are pruned on a retention policy (facts/summaries kept).
-- **Facts & topics** — durable facts about users ("suka kopi", "tinggal di
-  Bandung") are extracted by the LLM and recalled on relevant later messages via
-  SQLite FTS5 keyword search (no vector DB needed at this scale). Facts are
-  ranked by confidence × recency; low-confidence ones are surfaced as tentative.
-  Users can also teach facts explicitly (`/remember`) or opt out entirely
-  (`/memory optout`).
+- **Persona** per server, set by admins with `/persona`, kept across restarts.
+- **Conversation memory.** Full history in SQLite plus a rolling recursive summary, so long-running channels stay in context. Old raw turns are pruned by a retention policy; facts and summaries are kept.
+- **Facts.** Durable facts about users ("suka kopi", "tinggal di Bandung") are extracted by the LLM and recalled with SQLite FTS5 keyword search. Facts are ranked by confidence and recency. Users can teach facts with `/remember` or opt out with `/memory optout`.
+- **Tools.** Link reading, web search, deep research, reminders, scheduled tasks, polls, image generation, image/video/YouTube analysis, a calculator, unit conversion, world clock, a Python sandbox, stickers and GIFs. Schemas are in `services/chatbot/tools.py`.
+- **Audio attachments** are transcribed through a Whisper-compatible endpoint (`AUDIO_*`).
 
 ## How memory works
 
@@ -41,9 +34,7 @@ accumulate.
 | `persona` | per-guild system prompt (`''` = global override) |
 | `prefs` | per-user preferences (memory opt-out) |
 
-Recall is **FTS5 keyword search** — zero extra dependencies, deterministic, and
-good enough at hobby scale. Add embeddings (`sqlite-vec`) only if you later see
-conceptual-recall misses (query shares meaning but not keywords).
+Recall is FTS5 keyword search. Optional embedding recall is available by setting `EMBEDDING_MODEL` (`services/chatbot/embeddings.py`).
 
 ## Reading links
 
@@ -57,9 +48,9 @@ tries, in order:
    (Threads, Instagram, X share links).
 3. **Headless browser render** (Playwright → a **Lightpanda** CDP sidecar) — last
    resort for JS-only pages, only if both above come up empty. Lightpanda is a
-   lightweight headless browser (~16× less RAM than Chromium) run as a separate
+   lightweight headless browser run as a separate
    container; the bot connects over CDP. Enabled in compose (`ENABLE_BROWSER=1`,
-   `LIGHTPANDA_CDP=ws://lightpanda:9222`); off for a bare `python main.py` run.
+   `LIGHTPANDA_CDP=ws://unmei-lightpanda:9222`); off for a bare `python main.py` run.
 
 YouTube links use the transcript API. SSRF-guarded (private/loopback/metadata
 hosts refused), bounded in size/time. Login-walled content (private posts,
@@ -75,7 +66,7 @@ snippet, plus the extracted text of the top 2 result pages.
 Slash commands register the first time an owner runs the `!sync` prefix command
 (syncing isn't done on every startup — that risks app-command rate-limit lockouts).
 
-### Admin (guild Administrator / Manage-Server, or a `ADMIN_IDS` user)
+### Admin (guild Administrator / Manage-Server, or a user listed in `ADMIN_IDS` in `utils/config.py`)
 | command | effect |
 |---|---|
 | `/persona set <text>` | set this server's persona |
@@ -87,8 +78,11 @@ Slash commands register the first time an owner runs the `!sync` prefix command
 | `/nickname show` / `reset` | inspect or reset custom nicknames |
 | `/lore add\|list\|delete` | manage shared server lore facts |
 | `/briefing add\|list\|remove` | schedule recurring topic briefings |
+| `/channel triggers` | choose how the bot is called in a channel |
+| `/model show\|set\|reset` | view or change the active LLM (persisted across restarts) |
 | `/feedback list\|clear` | inspect or clear user-logged feedback |
 | `/stats` | show uptime, DB stats, and tool metrics |
+| `/tasks list\|pause\|resume\|delete\|run` | manage scheduled tasks |
 | `/forget [user]` | delete stored facts for a user (self if omitted) |
 | `!sync` | (owner only) register/refresh slash commands |
 
@@ -99,34 +93,53 @@ Slash commands register the first time an owner runs the `!sync` prefix command
 | `/memory show\|delete\|export` | view, delete, or export stored facts about you |
 | `/memory optout` / `optin` | stop or resume automatic fact learning |
 | `/tldr [count] [hours]` | summarize recent channel chat |
-| `/reminders` / `/reminder cancel <id>` | list or cancel scheduled reminders |
+| `/reminders` / `/reminder_cancel <id>` | list or cancel scheduled reminders |
 | `/timezone <tz>` | set your timezone for reminders |
 | `/birthday set\|list\|remove` | manage birthday reminders |
 
 ## Setup
 
+Requires Python 3.10+ (the Docker image uses 3.12) and a Discord bot token.
+
 ```bash
-python -m venv venv && source venv/bin/activate
+python3 -m venv venv && source venv/bin/activate
 pip install .
-cp .env.example .env        # fill in DISCORD_TOKEN + LLM_* values
+cp .env.example .env        # fill in DISCORD_TOKEN and the LLM_* values
 python main.py
 ```
 
-Enable the **MESSAGE CONTENT INTENT** in the Discord Developer Portal (Bot tab →
-Privileged Gateway Intents) — the ambient chat listener needs it.
+Enable the **Message Content Intent** in the Discord Developer Portal (Bot tab, Privileged Gateway Intents). The ambient chat listener needs it. After the first start, the bot owner runs `!sync` once to register slash commands.
 
-### Docker (compose: bot + Lightpanda sidecar)
+### Docker
 
 ```bash
-docker volume create unmei-v2-data   # one-time; compose expects it (external)
-cp .env.example .env                 # fill in DISCORD_TOKEN + LLM_* values
+docker volume create unmei-v2-data   # one-time; compose declares it external
+cp .env.example .env                 # fill in DISCORD_TOKEN, LLM_*, SEARXNG_SECRET
 docker compose up -d --build
 ```
 
-This runs two containers: `unmei-chan` and a `lightpanda` headless-browser
-sidecar (for JS-page rendering). The `unmei-v2-data` volume persists the memory
-database across restarts. The bot reaches Lightpanda at `ws://lightpanda:9222`
-over the private compose network.
+Compose starts four containers: `unmei-chan`, `unmei-lightpanda` (headless browser), `unmei-searxng` (private search) and `unmei-whisper` (speech-to-text, CPU). They share the `homelab-ai-net` network. `SEARXNG_SECRET` is required (generate one with `openssl rand -hex 32`). The `unmei-v2-data` volume holds the memory database at `/data`.
+
+## Environment variables
+
+See `.env.example` for the full annotated list.
+
+| Variable | Purpose |
+|---|---|
+| `DISCORD_TOKEN` | Discord bot token (required) |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Chat model endpoint (required) |
+| `LLM_FAST_MODEL`, `LLM_FALLBACK_MODEL`, `LLM_STREAM` | Optional background model, fallbacks, SSE streaming |
+| `VISION_*`, `DIRECT_VISION` | Image understanding; falls back to `LLM_*` |
+| `IMAGE_*` | Image generation; blank disables it |
+| `AUDIO_*` | Whisper-compatible transcription (compose defaults to `unmei-whisper`) |
+| `VIDEO_*` | Video inspection model and limits |
+| `EMBEDDING_MODEL` | Enables embedding recall when set |
+| `MEMORY_DB_PATH` | SQLite file (Docker: `/data/unmei_memory.db`) |
+| `ENABLE_BROWSER`, `LIGHTPANDA_CDP` | Lightpanda JS-page rendering |
+| `SEARXNG_URL`, `SEARXNG_SECRET` | Private SearXNG sidecar |
+| `ENABLE_PYTHON_SANDBOX` | `0` disables the Python sandbox tool |
+| `GIPHY_API_KEY`, `TENOR_API_KEY` | GIF search for `send_gif` |
+| `PASSIVE_FACT_EXTRACTION`, `FEEDBACK_PATH`, `LOG_LEVEL` | Misc tuning |
 
 ## Configuration (`utils/config.py`)
 
@@ -138,33 +151,29 @@ over the private compose network.
 | `SUMMARY_BATCH` | oldest messages folded per compaction | `25` |
 | `RETENTION_DAYS` | prune episodic rows older than this | `90` |
 | `RETENTION_KEEP_PER_CHANNEL` | always keep this many recent rows per channel | `500` |
-| `ADMIN_IDS` | user IDs with admin access | — |
+| `ADMIN_IDS` | Discord user IDs with admin access (hard-coded list; edit before deploying) | one ID |
 | `DEFAULT_PERSONA` | fallback persona (overridable per guild) | — |
 
 ## Project structure
 
 ```
-unmei-chan-v2/
-├── main.py                       # commands.Bot entry point; loads cogs in setup_hook
-├── cogs/
-│   ├── chat.py                   # ChatCog: ambient listener, streaming reply, cooldown, multi-attachments, /tldr
-│   ├── admin.py                  # AdminCog: /persona, /channel, /nickname, /feedback, /stats, !sync
-│   ├── memory.py                 # MemoryCog: /remember, /forget, /memory, /lore, retention pruning
-│   └── reminders.py              # RemindersCog: reminders, briefings, birthdays, /timezone
-├── memory/
-│   └── store.py                  # SQLite persistence (messages/summary/facts/images/reminders/briefings/birthdays + FTS5)
-├── services/
-│   ├── chatbot/
-│   │   ├── brain.py              # context assembly, locked compaction, context-aware fact extraction, decay ranking
-│   │   ├── chatbot.py            # shared vision + direct-vision + text helpers
-│   │   ├── embeddings.py         # optional semantic recall embeddings
-│   │   ├── llm.py                # pooled OpenAI-compatible client with SSE streaming, retries, and fast-model support
-│   │   ├── media.py              # audio transcription & document extraction
-│   │   ├── tools.py              # LLM tool schemas, parallel execution, and feedback log
-│   │   ├── urlreader.py          # static fetch, OG meta, Lightpanda CDP, YouTube transcripts
-│   │   ├── utilities.py          # calculator, unit converter, world clock, time parsing
-│   │   ├── websearch.py          # SearXNG → Bing via Lightpanda → ddgs, top pages fetched
-│   │   └── regex.py              # name-mention detection
-│   └── embed_component/          # poll / image gen / bounding box
-└── utils/                        # config (persona + knobs), intents, logger, metrics
+main.py                  commands.Bot entry point; loads cogs in setup_hook
+cogs/                    chat.py, admin.py, memory.py, reminders.py
+memory/store.py          SQLite persistence (messages, summary, facts + FTS5, reminders, briefings, birthdays)
+services/chatbot/        brain, chatbot, llm client, tools, urlreader, websearch, media, video,
+                         embeddings, scheduler, power_tools, utilities, regex
+services/embed_component/  poll, image generation, bounding box
+utils/                   config (persona and limits), intents, logger, metrics
+searxng/settings.yml     SearXNG sidecar config
+tests/                   pytest suite
 ```
+
+## Tests
+
+```bash
+pytest
+```
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 Muhammad Nur Ichsan.
