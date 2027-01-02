@@ -182,12 +182,14 @@ def analyze_youtube(
 
 def _raw_search_hits(query: str, max_results: int = 5) -> list[dict]:
     """Run websearch backends returning raw hit dicts ({title, url, body})."""
-    hits = websearch._search_searxng(query, max_results)
-    if hits is None:
-        hits = websearch._search_bing(query, max_results)
-    if hits is None:
-        hits = websearch._search_ddg(query, max_results)
-    return hits or []
+    _, hits = websearch._search_backends(query, max_results)
+    if not hits:
+        return []
+    out = []
+    for h in hits:
+        url = websearch._result_url(h)
+        out.append({**h, "url": url} if url and not h.get("url") else h)
+    return out
 
 
 def deep_research(

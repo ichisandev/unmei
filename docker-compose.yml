@@ -91,6 +91,12 @@ services:
       - lightpanda
       - searxng
       - whisper
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; s = os.stat('/tmp/unmei-healthy'); sys.exit(0 if time.time() - s.st_mtime < 60 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     networks:
       - homelab-ai
 

@@ -3,6 +3,7 @@
 import io
 import os
 import threading
+import time
 
 import httpx
 
@@ -71,6 +72,10 @@ def classify_attachment(filename: str, content_type: str | None = None) -> str:
     return "other"
 
 
+_TRANSCRIBE_RETRY_DELAY_S = 1.5
+_RETRYABLE_STATUSES = frozenset({502, 503, 504})
+
+
 def transcribe_audio(audio_bytes: bytes, filename: str = "voice.ogg") -> str | None:
     """Transcribe an audio clip via an OpenAI-compatible ``/audio/transcriptions`` endpoint."""
     base_url = (
@@ -84,22 +89,35 @@ def transcribe_audio(audio_bytes: bytes, filename: str = "voice.ogg") -> str | N
         or "ollama"
     )
     model = os.environ.get("AUDIO_MODEL") or "whisper-1"
-    try:
-        poster = _get_client().post if httpx.post is _ORIGINAL_HTTPX_POST else httpx.post
-        resp = poster(
-            f"{base_url}/audio/transcriptions",
-            data={"model": model},
-            files={"file": (filename or "voice.ogg", audio_bytes)},
-            headers={"Authorization": f"Bearer {api_key}"},
-            timeout=60,
-        )
-        resp.raise_for_status()
-        payload = resp.json()
-        text = (payload.get("text") or "").strip()
-        return text or None
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Audio transcription failed: %s", exc)
-        return None
+    poster = _get_client().post if httpx.post is _ORIGINAL_HTTPX_POST else httpx.post
+    for attempt in range(2):
+        try:
+            resp = poster(
+                f"{base_url}/audio/transcriptions",
+                data={"model": model},
+                files={"file": (filename or "voice.ogg", audio_bytes)},
+                headers={"Authorization": f"Bearer {api_key}"},
+                timeout=60,
+            )
+            if resp.status_code in _RETRYABLE_STATUSES and attempt == 0:
+                logger.info("Audio transcription HTTP %s; retrying once", resp.status_code)
+                time.sleep(_TRANSCRIBE_RETRY_DELAY_S)
+                continue
+            resp.raise_for_status()
+            payload = resp.json()
+            text = (payload.get("text") or "").strip()
+            return text or None
+        except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
+            if attempt == 0:
+                logger.info("Audio transcription transport error (%s); retrying once", exc)
+                time.sleep(_TRANSCRIBE_RETRY_DELAY_S)
+                continue
+            logger.warning("Audio transcription failed: %s", exc)
+            return None
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Audio transcription failed: %s", exc)
+            return None
+    return None
 
 
 def extract_document_text(file_bytes: bytes, filename: str = "file.txt") -> str | None:

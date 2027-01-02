@@ -207,6 +207,22 @@ def clear_cache() -> None:
         _search_cache.clear()
 
 
+def _search_backends(query, max_results=3) -> tuple[str | None, list[dict] | None]:
+    """Try configured search backends in order, isolating per-backend failures."""
+    for name, backend in (
+        ("SearXNG", _search_searxng),
+        ("Lightpanda", _search_browser),
+        ("ddgs", _search_ddgs),
+    ):
+        try:
+            results = backend(query, max_results)
+        except Exception:  # noqa: BLE001
+            results = None
+        if results:
+            return name, results
+    return None, None
+
+
 def search(query, max_results=3, fetch_pages=2, *, use_cache: bool = True):
     """Search, then attach the extracted text of the top ``fetch_pages`` results
     so the model sees page content, not just snippets. Successful results are
@@ -228,16 +244,9 @@ def search(query, max_results=3, fetch_pages=2, *, use_cache: bool = True):
             if hit is not None and (now - hit[0]) < _CACHE_TTL_S:
                 return hit[1]
 
-    results = None
-    for name, backend in (("SearXNG", _search_searxng), ("Lightpanda", _search_browser),
-                          ("ddgs", _search_ddgs)):
-        try:
-            results = backend(query, max_results)
-        except Exception:  # noqa: BLE001
-            results = None
-        if results:
-            logger.info("web search served by %s (%d results)", name, len(results))
-            break
+    name, results = _search_backends(query, max_results)
+    if results:
+        logger.info("web search served by %s (%d results)", name, len(results))
     if not results:
         return None
     try:

@@ -210,10 +210,12 @@ def _render_page(url: str) -> str | None:
             browser = p.chromium.connect_over_cdp(_LIGHTPANDA_CDP, timeout=_BROWSER_TIMEOUT_MS)
             try:
                 ctx = browser.new_context(user_agent=_UA)
-                page = ctx.new_page()
-                page.goto(url, wait_until="networkidle", timeout=_BROWSER_TIMEOUT_MS)
-                rendered = page.content()
-                ctx.close()
+                try:
+                    page = ctx.new_page()
+                    page.goto(url, wait_until="networkidle", timeout=_BROWSER_TIMEOUT_MS)
+                    rendered = page.content()
+                finally:
+                    ctx.close()
             finally:
                 browser.close()
     except Exception as e:  # noqa: BLE001 - render is best-effort

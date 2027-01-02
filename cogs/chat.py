@@ -751,36 +751,6 @@ class ChatCog(commands.Cog):
             image_data_uris=image_data_uris or None,
         )
 
-    async def _handle_audio(self, message, attachment):
-        try:
-            raw = await attachment.read()
-            transcript = await asyncio.to_thread(
-                media.transcribe_audio, raw, getattr(attachment, "filename", "voice.ogg")
-            )
-        except Exception as exc:  # noqa: BLE001
-            await message.channel.send(f"Gagal memproses audio: {exc}")
-            return
-        if not transcript:
-            await message.channel.send("Maaf, aku gagal mentranskrip pesan suara tersebut 😔")
-            return
-        ctx = f"### Transkrip pesan suara pengguna ({attachment.filename})\n{transcript}"
-        await self._handle_chat(message, attachment_context=ctx)
-
-    async def _handle_document(self, message, attachment):
-        try:
-            raw = await attachment.read()
-            doc_text = await asyncio.to_thread(
-                media.extract_document_text, raw, getattr(attachment, "filename", "file.txt")
-            )
-        except Exception as exc:  # noqa: BLE001
-            await message.channel.send(f"Gagal membaca dokumen: {exc}")
-            return
-        if not doc_text:
-            await message.channel.send("Maaf, isi dokumen ini tidak bisa diekstrak 😔")
-            return
-        ctx = f"### Isi dokumen yang dikirim pengguna ({attachment.filename})\n{doc_text}"
-        await self._handle_chat(message, attachment_context=ctx)
-
     # ---- /tldr ---------------------------------------------------------- #
 
     @app_commands.command(name="tldr", description="Ringkas obrolan terakhir di channel ini.")
@@ -827,28 +797,6 @@ class ChatCog(commands.Cog):
         except Exception as exc:  # noqa: BLE001
             logger.info("Could not refresh Discord image URL (ch=%s msg=%s): %s", channel_id, message_id, exc)
         return fallback_url
-
-    async def _handle_image(self, message, *, image_id: int | None = None):
-        """Image path. ``tandain`` → bounding box (no memory). Otherwise build a
-        vision description and route it through persona + memory (#7)."""
-        if "tandain" in str(message.content).lower():
-            await generate_bounding_box.send_bounding_box(message)
-            return
-
-        try:
-            desc = await asyncio.to_thread(
-                chatbot.get_image_description,
-                message.attachments[0].url,
-                str(message.content) or "Describe this image in detail",
-            )
-        except Exception as e:  # noqa: BLE001
-            await message.channel.send(f"Gagal baca gambar: {e}")
-            return
-
-        if image_id is not None and desc:
-            store.update_image_description(image_id, desc)
-
-        await self._handle_chat(message, image_context=desc)
 
     async def _send_reply(self, message, text):
         """Reply without pinging; if the original was deleted, send plainly."""
